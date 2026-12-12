@@ -1,0 +1,3 @@
+interface:
+  display_name: "Decision Session"
+  short_description: "审查跨票成果与证据，讨论值得投入的工作并设计下一轮执行票"

@@ -1,0 +1,5 @@
+interface:
+  display_name: "Ticket Run"
+  short_description: "执行指定票据，按依赖连贯推进，核对原有授权后恢复中断工作"
+policy:
+  allow_implicit_invocation: false

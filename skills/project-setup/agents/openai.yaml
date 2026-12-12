@@ -1,0 +1,3 @@
+interface:
+  display_name: "Project Setup"
+  short_description: "通过简短访谈接入本地项目，检查规则与执行环境并管理升级"

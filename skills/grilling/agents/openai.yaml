@@ -1,0 +1,3 @@
+interface:
+  display_name: "Grilling"
+  short_description: "按依赖逐轮讨论任何想法，查证事实并给出每项选择的建议"
