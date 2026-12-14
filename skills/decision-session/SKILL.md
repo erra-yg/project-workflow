@@ -5,6 +5,6 @@ description: 跨票审查执行成果、提出待裁决事项、讨论下一步�
 
 # 决策讨论
 
-从当前项目入口读取权限、`workflow/PROJECT_RULES.md` 和 `PROJECT.md`。尚未接入时按 project-setup 了解旧项目边界。用 [grilling](../grilling/SKILL.md) 组织决定，在项目根目录运行 `python3 ~/.local/share/project-workflow/pw.py guide decision` 取得本项目版本的审查与讨论要求。Windows 可用安装输出的入口路径。
+从当前项目入口读取权限、`workflow/PROJECT_RULES.md` 和 `PROJECT.md`；尚未接入的项目先按 `project-setup` 摸清既有边界。使用 [grilling](../grilling/SKILL.md) 组织问答与裁决，在项目根目录运行 `python3 ~/.local/share/project-workflow/pw.py guide decision` 读取当前项目所选版本的审查与讨论规范（Windows 使用安装输出的入口绝对路径）。
 
-只处理操作者指定阶段。成果与裁决建议交付后等审查，下一步内容明确确认后才起草，草案审定并明确批准发布后才发布。发布不授权执行。未获明确委派权限时亲自做可完成的查证。重大路线需要独立判断，无法取得时说明缺口。工具不可用时阅读对应发行包 `core/decision.md` 和项目原件。
+严格只执行操作者指定的阶段：成果审查与裁决建议交出后停下等待审阅；下一步方向明确确认后才读取 `guide design` 起草票面；草案经审定并获得明确发布指令后才 `publish`（发布不授权执行）。面向操作者的所有审查、讨论与票面文稿须使用通顺直白的自然语言，开篇先讲清做成了什么、卡在哪里、哪里有方法隐患及需要拍板的取舍，禁止零碎电报体、反例堆砌与免责套话。未获委派权限时亲自完成力所能及的查证；重大路线变更需独立审查，条件不具备时如实说明缺口。工具不可用时直接阅读对应发行包的 `core/decision.md` 与项目原件。
