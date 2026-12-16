@@ -14,7 +14,10 @@ def main() -> int:
     """在指定的项目根目录中调用对应版本，返回退出状态。"""
     bootstrap = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
     bootstrap.add_argument("--root", type=Path, default=Path.cwd())
-    opts, args = bootstrap.parse_known_args()
+    raw = sys.argv[1:]
+    split = raw.index("--") if "--" in raw else len(raw)
+    opts, head = bootstrap.parse_known_args(raw[:split])
+    args = [*head, *raw[split:]]
     root = opts.root.resolve(strict=True)
     release = (BASE / "VERSION").read_text(encoding="utf-8").strip()
     rules = root / "workflow" / "PROJECT_RULES.md"

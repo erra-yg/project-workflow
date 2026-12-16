@@ -106,6 +106,7 @@ class Board:
         self.directory = inside(root, config.get("tickets", "workflow/tickets"))
         self.runs = inside(root, config.get("runs", "workflow/runs"))
         self.discussions = inside(root, config.get("discussions", "workflow/discussions"))
+        self.loop_file = inside(root, config.get("loop", "workflow/loop.md"))
         self.tickets: dict[str, Ticket] = {}
         self.reserved = config.get("reserved_through", {})
         require(isinstance(self.reserved, dict) and all(type(n) is int and n >= 0
@@ -156,29 +157,46 @@ class Board:
 
     def publish(self, draft: str, series: str, approval: str) -> dict:
         """在锁内分配永久编号。原草案保留在讨论目录。"""
+        return self.publish_many([draft], series, approval)[0]
+
+    def publish_many(self, drafts: list[str], series: str, approval: str,
+                     check_links: bool = False) -> list[dict]:
+        """在锁内批量分配永久编号，全部校验通过后才写入正式目录。"""
+        strings(drafts, "draft")
+        require(drafts, "请至少提供一份草案")
         require(re.fullmatch(r"[A-Z][A-Z0-9_-]*", series), "系列代号使用大写字母、数字、_ 或 -")
-        path = inside(self.root, draft)
-        require(path.is_relative_to(self.discussions) and path.suffix == ".md",
-                "草案必须位于讨论目录")
-        fields, body = read(path)
-        require(nonempty(approval) and body.strip(), "请填写发布裁决出处和草案正文")
-        require(not any(k in fields for k in ("execution", "owner", "run", "authority")),
-                "草案不能预设状态、认领或执行授权")
-        origin = path.relative_to(self.root).as_posix()
-        for existing in self.tickets.values():
-            require(existing.fields.get("draft") != origin, f"此草案已发布为 {existing.identifier}")
-        number = max([self.reserved.get(series, 0)] +
-                     [t.number for t in self.select(series, None)]) + 1
-        key = f"{series}-I{number:02d}"
-        require(fields.get("id", key) == key, f"下一个票号已变为 {key}，请核实草案引用")
-        target = self.directory / series / f"{key}.md"
-        ticket = Ticket(target, dict(fields, id=key, execution="unassigned",
-                                     publication=approval, draft=origin))
-        self.add(ticket)
+        staged: list[tuple[Ticket, bytes]] = []
+        for draft in drafts:
+            path = inside(self.root, draft)
+            require(path.is_relative_to(self.discussions) and path.suffix == ".md",
+                    "草案必须位于讨论目录")
+            fields, body = read(path)
+            require(nonempty(approval) and body.strip(), "请填写发布裁决出处和草案正文")
+            require(not any(k in fields for k in ("execution", "owner", "run", "authority")),
+                    "草案不能预设状态、认领或执行授权")
+            origin = path.relative_to(self.root).as_posix()
+            for existing in self.tickets.values():
+                require(existing.fields.get("draft") != origin, f"此草案已发布为 {existing.identifier}")
+            number = max([self.reserved.get(series, 0)] +
+                         [t.number for t in self.select(series, None)]) + 1
+            key = f"{series}-I{number:02d}"
+            require(fields.get("id", key) == key, f"下一个票号已变为 {key}，请核实草案引用")
+            target = self.directory / series / f"{key}.md"
+            ticket = Ticket(target, dict(fields, id=key, execution="unassigned",
+                                         publication=approval, draft=origin))
+            self.add(ticket)
+            staged.append((ticket, body))
         self.check_graph()
-        self.check_products(ticket)
-        save(target, encode(ticket.fields, body))
-        return ticket.summary(self.root)
+        planned = {ticket.path.resolve() for ticket, _ in staged}
+        problems = []
+        for ticket, body in staged:
+            self.check_products(ticket)
+            if check_links:
+                problems.extend(self.links(ticket.path, body, planned))
+        require(not problems, "失效引用 " + ", ".join(problems))
+        for ticket, body in staged:
+            save(ticket.path, encode(ticket.fields, body))
+        return [ticket.summary(self.root) for ticket, _ in staged]
 
     def check_products(self, ticket: Ticket) -> None:
         """只检查项目内列明的交付入口，不打开外部文件。"""
@@ -191,7 +209,8 @@ class Board:
         _, body = read(ticket.path)
         return self.links(ticket.path, body)
 
-    def links(self, path: Path, body: bytes) -> list[str]:
+    def links(self, path: Path, body: bytes,
+              planned: set[Path] | frozenset[Path] = frozenset()) -> list[str]:
         """检查 Markdown 中可定位的文件引用，保留原路径供纠正。"""
         problems = []
         for token in MARKDOWN.parse(body.decode("utf-8")):
@@ -205,9 +224,9 @@ class Board:
                 name = unquote(url.path)
                 target = (path.parent / name).resolve()
                 filename, sep, line = name.rpartition(":")
-                if sep and line.isdigit() and not target.exists():
+                if sep and line.isdigit() and not target.exists() and target not in planned:
                     target = (path.parent / filename).resolve()
-                if target.is_relative_to(self.root) and not target.exists():
+                if target.is_relative_to(self.root) and not target.exists() and target not in planned:
                     problems.append(f"{path.relative_to(self.root)} {href}")
         return problems
 

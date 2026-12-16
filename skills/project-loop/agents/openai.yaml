@@ -1,0 +1,5 @@
+interface:
+  display_name: "Project Loop"
+  short_description: "以管理与参谋角色驱动高低自动化项目循环，穿透核查证据并协调决策与执行会话"
+policy:
+  allow_implicit_invocation: false

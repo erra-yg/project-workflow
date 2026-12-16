@@ -179,6 +179,127 @@ class Sandbox(unittest.TestCase):
         self.assertTrue((self.home / ".agents/skills/grilling/SKILL.md").exists())
         self.assertTrue((self.root / "PROJECT.md").exists())
 
+    def test_high_automation_loop_launch_and_revision_cap(self):
+        index = self.discussion / "README.md"
+        index.write_text("---\nreviewed: {}\n---\n讨论入口\n", encoding="utf-8")
+        rel_index = str(index.relative_to(self.root))
+        self.assertFalse(self.cli("loop", "status")["active"])
+        self.cli("loop", "start", "--mode", "high", "--discussion", rel_index,
+                 "--decision-model", "dec-m", "--decision-reasoning", "high")
+        d1 = self.discussion / "d1.md"
+        d2 = self.discussion / "d2.md"
+        d3 = self.discussion / "d3.md"
+        d1.write_bytes(sample(id="A-I01") + b"\nSee [next](A-I02.md)\n")
+        d2.write_bytes(sample(["A-I01"], id="A-I02"))
+        d3.write_bytes(sample(id="A-I03"))
+        self.cli("publish", "--draft", str(d1.relative_to(self.root)),
+                 "--series", "A", "--approval", "premature", fail=True)
+        self.cli("launch", "r1", "--series", "A", "--draft", str(d1.relative_to(self.root)),
+                 "--approval", "premature", "--limits", "one", fail=True)
+        self.cli("loop", "stage", "awaiting_operator")
+        self.cli("loop", "approve", "--authority", "op-1", fail=True)
+        self.cli("loop", "approve", "--authority", "op-1", "--max-tickets", "2",
+                 "--parallel", "1", "--limits", "1 job")
+        noop = [sys.executable, "-B", "-c", "import sys; sys.stderr.write('SESSION=dec-s1\\n')"]
+        for _ in range(2):
+            rc = subprocess.run([*self.prefix, "guard", "--role", "decision", "--phase", "drafting",
+                                 "--revision", "--", *noop], capture_output=True, text=True)
+            self.assertEqual(rc.returncode, 0, rc.stderr)
+        over = subprocess.run([*self.prefix, "guard", "--role", "decision", "--phase", "drafting",
+                               "--revision", "--", *noop], capture_output=True, text=True)
+        self.assertNotEqual(over.returncode, 0)
+        state = self.cli("loop", "status")
+        self.assertEqual(state["phase"], "escalated")
+        self.assertEqual(state["sessions"]["decision"]["id"], "dec-s1")
+        self.cli("loop", "approve", "--authority", "op-1b", "--max-tickets", "2",
+                 "--parallel", "1", "--limits", "1 job")
+        self.cli("launch", "r1", "--series", "A",
+                 "--draft", str(d1.relative_to(self.root)),
+                 "--draft", str(d2.relative_to(self.root)),
+                 "--draft", str(d3.relative_to(self.root)),
+                 "--approval", "op-1b", fail=True)
+        self.assertEqual(self.cli("check")["count"], 0)
+        launched = self.cli("launch", "r1", "--series", "A",
+                            "--draft", str(d1.relative_to(self.root)),
+                            "--draft", str(d2.relative_to(self.root)),
+                            "--approval", "op-1b")
+        self.assertEqual(launched["published"], ["A-I01", "A-I02"])
+        self.assertEqual(self.cli("loop", "status")["phase"], "executing")
+        self.cli("check", "--links")
+
+    def test_guard_kernel_lock_and_quota_75_hold(self):
+        d1 = self.discussion / "q1.md"
+        d1.write_bytes(sample())
+        self.cli("loop", "start", "--mode", "high")
+        self.cli("loop", "approve", "--authority", "op-q", "--max-tickets", "1",
+                 "--parallel", "1", "--limits", "1 job")
+        self.cli("launch", "rq", "--series", "A",
+                 "--draft", str(d1.relative_to(self.root)), "--approval", "op-q")
+        worker_script = self.home.parent / "worker.py"
+        worker_script.write_text(
+            "import os, subprocess, sys\n"
+            "os.environ.pop('PW_ROLE', None)\n"
+            "pw = sys.argv[1:]\n"
+            "bad = subprocess.run([*pw, 'loop', 'stop', '--reason', 'hijack'], capture_output=True)\n"
+            "assert bad.returncode != 0, 'kernel lock failed to block governance'\n"
+            "ok = subprocess.run([*pw, 'claim', 'A-I01', '--owner', 'w1', '--authority', 'op-q', '--run', 'rq'], capture_output=True)\n"
+            "assert ok.returncode == 0, ok.stderr.decode()\n"
+            "sys.stderr.write('SESSION=exec-75 LOG=tmp EXIT=75\\n')\n"
+            "sys.exit(75)\n",
+            encoding="utf-8",
+        )
+        proc = subprocess.run([*self.prefix, "guard", "--role", "execution", "--phase", "executing",
+                               "--", sys.executable, "-B", str(worker_script), *self.prefix],
+                              capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 75, proc.stderr)
+        status = self.cli("loop", "status")
+        self.assertEqual(status["phase"], "paused")
+        self.assertEqual(status["last_exit"]["status"], "quota_exhausted")
+        self.assertEqual(status["sessions"]["execution"]["id"], "exec-75")
+        self.cli("claim", "A-I01", "--owner", "w2", "--authority", "op-q", "--run", "rq", fail=True)
+        self.cli("continue", "rq", "--reason", "quota reset")
+        self.cli("resolve", "A-I01", "--owner", "w1", "--authority", "op-q",
+                 "--run", "rq", "--evidence", "done")
+        self.cli("end", "rq", "--reason", "batch finished")
+        after = self.cli("loop", "status")
+        self.assertEqual(after["round"], 2)
+        self.assertEqual(after["phase"], "reviewing")
+        self.assertEqual(after["budget"], {})
+        self.assertEqual(after["sessions"], {})
+
+    def test_low_automation_two_stops_and_gemini_install(self):
+        d1 = self.discussion / "low1.md"
+        d1.write_bytes(sample())
+        self.cli("loop", "start", "--mode", "low")
+        self.cli("loop", "approve", "--authority", "dir-ok")
+        self.cli("launch", "rlow", "--series", "A",
+                 "--draft", str(d1.relative_to(self.root)),
+                 "--approval", "dir-ok", "--limits", "one", fail=True)
+        self.cli("loop", "stage", "awaiting_draft_review")
+        self.cli("loop", "approve", "--authority", "draft-ok", "--limits", "one")
+        self.cli("launch", "rlow", "--series", "A",
+                 "--draft", str(d1.relative_to(self.root)), "--approval", "draft-ok")
+        self.cli("end", "rlow", "--reason", "no claimed work")
+        self.cli("loop", "stop", "--reason", "manual mode")
+        self.assertFalse(self.cli("loop", "status")["active"])
+        d2 = self.discussion / "low2.md"
+        d2.write_bytes(sample())
+        self.assertEqual(self.cli("publish", "--draft", str(d2.relative_to(self.root)),
+                                  "--series", "A", "--approval", "direct")["id"], "A-I02")
+        call = [sys.executable, "-B", str(SRC / "install.py"), "--home",
+                str(self.home), "--offline", "--platform", "all"]
+        res = subprocess.run(call, text=True, capture_output=True)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        for rel in (".agents/skills", ".claude/skills", ".gemini/config/skills"):
+            self.assertTrue((self.home / rel / "project-loop/SKILL.md").is_file())
+        guide = subprocess.run([*self.prefix, "guide", "loop"], capture_output=True, text=True)
+        self.assertEqual(guide.returncode, 0)
+        self.assertIn("管理与参谋循环", guide.stdout)
+        un = subprocess.run([*call, "--uninstall", "--keep-grilling"], text=True, capture_output=True)
+        self.assertEqual(un.returncode, 0, un.stderr)
+        self.assertFalse((self.home / ".gemini/config/skills/project-loop").exists())
+        self.assertTrue((self.home / ".gemini/config/skills/grilling/SKILL.md").is_file())
+
 
 if __name__ == "__main__":
     unittest.main()

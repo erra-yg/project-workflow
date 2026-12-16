@@ -1,6 +1,6 @@
 # 文件与模板
 
-默认位置均相对于项目根目录。根目录下的 `PROJECT.md` 简述项目目标、受益人、成功条件和长期边界，仅由操作者或按其明确裁决的决策会话修改。平台入口文件（`AGENTS.md`、`CLAUDE.md`）指向 `workflow/PROJECT_RULES.md`。规则头部 YAML 的 `version` 为已安装的工作流版本字符串，可选 `tickets`、`runs`、`discussions` 为项目内相对目录，`adopted` 为原位保留路径的已接入正式票列表。规则正文先写资料读取和授权边界，再写项目差异、文件归属、默认派工与按任务按需读取的专业指导；所有执行代理均受同一套限制约束。
+默认位置均相对于项目根目录。根目录下的 `PROJECT.md` 简述项目目标、受益人、成功条件和长期边界，仅由操作者或按其明确裁决的会话修改。平台入口文件（`AGENTS.md`、`CLAUDE.md`）指向 `workflow/PROJECT_RULES.md`。规则头部 YAML 的 `version` 为已安装的工作流版本字符串，可选 `tickets`、`runs`、`discussions`、`loop` 为项目内相对路径，`adopted` 为原位保留路径的已接入正式票列表。规则正文先写资料读取和授权边界，再写项目差异、文件归属、角色与默认派工约定、以及按任务按需读取的专业指导；启用 `project-loop` 时由工具维护 `workflow/loop.md`；所有执行代理均受同一套限制约束。
 
 ## 票据
 

@@ -1,19 +1,55 @@
-# 安装、迁移与恢复
+# 安装、派发配置与维护
 
-安装入口默认为 Codex 的 `~/.agents/skills`。Claude Code 使用 `~/.claude/skills`。同一物理目录仅处理一次。安装器把版本、备份和管理入口放在 `~/.local/share/project-workflow/`。Windows 请将 python3 换成可用的 Python 3 命令，并使用安装输出的绝对路径。Windows 文件系统需要支持同目录硬链接与文件锁。
+安装入口默认对应 Codex 的 `~/.agents/skills`。`--platform` 可选 `codex`、`claude`（`~/.claude/skills`）、`gemini`（`~/.gemini/config/skills`）、`both`（Codex 与 Claude Code）或 `all`（全部三个目录）。指向同一真实物理目录的软链接路径只处理一次。安装器将版本副本、备份、锁目录与工具入口放在 `~/.local/share/project-workflow/`。Windows 请将 `python3` 换成可用的 Python 3 命令并使用安装输出的绝对路径；目标文件系统需支持同目录硬链接与文件锁。
 
-已有同名技能时，先核对差异。兼容的 grilling 可用 `--reuse-grilling` 保留。确认替换时按技能逐个指定 `--replace 技能名`，安装器保留备份。用 `--offline` 要求仅使用已有依赖，依赖范围见 requirements.txt。安装命令可重复执行。只在验证过的平台上依赖自动派工能力。
+发现已有同名技能时，安装器会先停止并提示差异。兼容的 `grilling` 可传 `--reuse-grilling` 直接复用；确认覆盖时按技能逐项传入 `--replace 技能名`，安装器自动保留原件备份。传 `--offline` 仅使用本机已有依赖（依赖范围见 [requirements.txt](../requirements.txt)）。安装命令可重复执行。
 
-新版本从新发行目录安装。项目由 `workflow/PROJECT_RULES.md` 头部 version 选择对应版本。用 project-setup 检查变更和在途工作，明确批准后切换项目版本。未安装指定版本会提示，不会自行使用其他版本。
+安装新发行目录不会自动改写已接入项目。各项目由 `workflow/PROJECT_RULES.md` 头部 `version` 指定所用版本；运行 `project-setup` 核对版本差异与在途工作，取得明确批准后再更新项目版本号。未安装项目指定的版本时工具会直接提示，不会越权混用其他版本。
 
-恢复使用原票和原运行记录。新会话说明项目、范围和执行授权。代理按[接续规则](../core/recovery.md)核对已有进程与提交过的任务。单机多会话使用同一份本地文件。网络磁盘、同步副本和手工编辑需自行保证写入互斥。
+卸载已托管入口可执行 `python3 install.py --uninstall --platform all`，附加 `--keep-grilling` 可单独保留独立讨论技能。用户自行修改过的技能目录受冲突保护不会被直接删除；项目文件、历史版本副本与备份保留，初次安装前已有同名副本会自动恢复。
 
-卸载已托管的入口使用 `python3 install.py --uninstall --platform both`，选项 `--keep-grilling` 留下独立讨论入口。用户自行修改过的技能受到保护。项目内容、版本和备份保留。技能初次安装前已有的副本会恢复。
+## 配置 `project-loop` 跨会话派发通道
 
-## 平台能力
+启用 `project-loop` 后台派发决策分析会话与执行会话时，管理会话一律通过 `pw.py guard --role <decision|execution> ... -- <派发命令>` 启动子会话，由工具在项目目录外持有内核独占文件锁、记录子会话编号，并识别退出码（`0` 正常结束、`75` 额度耗尽自动挂起活跃运行、其他非零为异常中断）。可在项目的 `workflow/PROJECT_RULES.md` 中写明本项目的派发通道与各角色模型设定：
 
-支持直接调用技能的客户端可按其界面选取。没有工具调用时可从本地发行包按需阅读指导，但执行文件操作须有相应权限。缺少派遣能力时串行执行；缺少模型选择能力时说明限制。重大方向的独立审查需要隔离上下文，缺失时交给使用者决定。
+1. **派发给 Codex 的首选推荐通道（`dispatch-codex`）**：推荐安装开源技能 [`Napoleoncqf/claude2codex`](https://github.com/Napoleoncqf/claude2codex)（克隆后放入客户端技能目录并命名为 `dispatch-codex`）。该工具无需常驻守护进程或外部服务，自带交稿终点防挂起看门狗、服务端容量满载自动退避续跑及显式会话续接。配合 `project-loop` 时建议附加 `--no-channel` 参数关闭实时钩子注入，完全通过本地项目文件、`pw.py pause` 与进程退出状态交接，避免修改业务项目的 `.codex/hooks.json`：
 
-## 验证
+   ```sh
+   # 新建决策或执行子会话（示例参数以本机已安装脚本 --help 为准）
+   python3 ~/.local/share/project-workflow/pw.py guard --role decision --phase reviewing -- \
+     bash ~/.agents/skills/dispatch-codex/scripts/codex_task.sh -f brief.md -m <模型> -e <推理强度> --no-channel
 
-在发行目录运行 `python3 -m unittest discover -s tests -v`。测试只操作临时目录。使用 `python3 tests/scale.py` 比较早期与千票项目的检索用时和返回字符数。输入字符数是上下文成本的近似指标，不能代替模型计费记录。
+   # 同一轮内按记录的会话编号显式续接
+   python3 ~/.local/share/project-workflow/pw.py guard --role decision --phase drafting --session-id <会话编号> -- \
+     bash ~/.agents/skills/dispatch-codex/scripts/codex_task.sh --resume <会话编号> -m <模型> -e <推理强度> -f brief.md --no-channel
+   ```
+
+2. **通用后备通道（客户端官方原生无头 CLI）**：未安装 `dispatch-codex` 或派发至其他客户端时，可直接由 `pw.py guard` 包裹官方原生无头命令行（以下仅作命令结构示范，具体参数以本机所装客户端版本的 `--help` 为准）：
+
+   ```sh
+   # 原生 Codex CLI 无头启动与显式会话续接示范
+   python3 ~/.local/share/project-workflow/pw.py guard --role execution --phase executing -- \
+     codex exec -s workspace-write -m <模型> "按 ticket-run 执行已立项运行"
+
+   python3 ~/.local/share/project-workflow/pw.py guard --role decision --phase drafting -- \
+     codex exec resume <会话编号> "按已确认裁决更新知识记录并起草执行票草案"
+
+   # 原生 Claude Code 无头启动与续接示范
+   python3 ~/.local/share/project-workflow/pw.py guard --role decision --phase reviewing -- \
+     claude -p "按 decision-session 审查未覆盖成果并写入讨论目录"
+   ```
+
+3. **无外部派发器时的本地文件接力**：若当前环境不支持跨进程调用其他客户端，直接以 `project-loop` 低自动化模式运行。管理会话在每道停车点将审查意见写入 `workflow/discussions/`，由使用者在交互式决策或执行窗口发令，完成后回到管理会话通知“查收”，管理会话即扫描本地最新文件并运行 `pw.py check --links` 接续。
+
+## 恢复、平台边界与验证
+
+中断恢复依托原票据、`workflow/runs/` 运行记录与 `workflow/loop.md` 断点记录。代理按[接续规则](../core/recovery.md)先在沙箱外核查宿主机仍在运行的进程、队列与共享锁占用，绝不重复提交在途计算。单机多会话共享同一份本地项目文件；跨网络磁盘、同步副本与手工并发编辑需由使用者自行确保写入互斥。
+
+在发行目录运行以下命令可执行离线自检（测试仅操作临时目录，不触碰真实项目）：
+
+```sh
+python3 -B -m unittest discover -s tests -v
+python3 -B tests/scale.py
+```
+
+`tests/scale.py` 对比 0 张与 1,000 张无关历史票下的候选查询耗时与输出字符数。输入字符数是上下文开销的近似度量，不能代替模型服务的实际计费记录。

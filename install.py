@@ -12,8 +12,8 @@ import uuid
 from pathlib import Path
 
 SOURCE = Path(__file__).resolve().parent
-NAMES = ("project-setup", "decision-session", "ticket-run", "grilling")
-GUIDES = ("setup", "decision", "design", "execution", "report", "recovery", "templates", "tool")
+NAMES = ("project-setup", "project-loop", "decision-session", "ticket-run", "grilling")
+GUIDES = ("setup", "loop", "decision", "design", "execution", "report", "recovery", "templates", "tool")
 ENGINE = ("pw.py", "document.py", "requirements.txt", "LICENSE", "ACKNOWLEDGEMENTS.md", "VERSION")
 
 
@@ -73,8 +73,15 @@ def install(args) -> None:
     """同一用户目录内共享版本，不改写已接入项目。"""
     home = args.home.resolve()
     base = home / ".local" / "share" / "project-workflow"
-    paths = {"codex": home / ".agents" / "skills", "claude": home / ".claude" / "skills"}
-    roots = {paths[key].resolve() for key in paths if args.platform in ("both", key)}
+    paths = {
+        "codex": home / ".agents" / "skills",
+        "claude": home / ".claude" / "skills",
+        "gemini": home / ".gemini" / "config" / "skills",
+    }
+    selected = (("codex", "claude") if args.platform == "both"
+                else tuple(paths) if args.platform == "all"
+                else (args.platform,))
+    roots = {paths[key].resolve() for key in selected}
     state = base / "install.json"
     managed = json.loads(state.read_text(encoding="utf-8")) if state.is_file() else {}
     version = (SOURCE / "VERSION").read_text(encoding="utf-8").strip()
@@ -156,7 +163,7 @@ def install(args) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--home", type=Path, default=Path.home())
-    parser.add_argument("--platform", choices=["codex", "claude", "both"], default="codex")
+    parser.add_argument("--platform", choices=["codex", "claude", "gemini", "both", "all"], default="codex")
     parser.add_argument("--offline", action="store_true")
     parser.add_argument("--replace", choices=NAMES, action="append", default=[])
     parser.add_argument("--reuse-grilling", action="store_true")

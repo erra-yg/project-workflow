@@ -9,5 +9,8 @@
 - `claim 票号 --owner 负责人 --authority 依据` 认领。连贯推进时所有变更都带 `--run 运行名`。有开工条件须给 `--evidence 条件满足的依据`。重读最新文件后追加正文。更新正文和状态同一时间只交一人维护。
 - pause、resume、resolve、cancel 同样给出票号、owner、authority 及对应运行名。pause 另给 `--reason 等待事项和恢复条件`，resume 另给 `--evidence 恢复条件已满足的依据`。resolve 须先完成验收、Outcome 和必需的报告，再给 `--evidence 交付依据`。cancel 须有明确取消批准和 `--reason 原因`，有认领时先确认原负责人交还。取消不会解除下游依赖。
 - `reviewed 讨论入口相对路径 票号 ...` 仅在实际审查后使用。由讨论 README 的 reviewed 映射记录票据与产品的最新修改时间，用 `list --unreviewed` 查找未经覆盖的新交付和变化。时间只供筛选，手工保留时间戳或遗漏 products 可能漏报，另核对运行记录与后续裁决。
+- `loop status|start|approve|stage|escalate|stop` 维护 `workflow/loop.md` 中的 `project-loop` 模式（high 或 low）、阶段、轮次、当轮预算卡、草案修订次数和子会话编号。`approve` 记录人类停车点裁决与预算上限，`escalate` 标记越界升级停车，`stop` 停用托管循环退回直连模式。
+- `guard --role decision|execution [--phase 阶段] [--revision] -- 派发命令 ...` 在项目目录外持有子进程不继承的内核独占文件锁启动子会话，物理拦截运行中子会话对治理命令的调用（正常放行查询与单票执行命令），自动捕获会话编号并在退出码为 75（额度耗尽）时自动挂起活跃运行。
+- `launch 运行名 --series 系列 --draft 草案 ... --approval 依据` 在单把锁内原子完成当轮预算卡核对、多份草案批量发布、项目链接检查、运行记录创建与循环阶段切换。
 
 锁只协调共享同一目录且文件锁生效的客户端。各自持有副本、手工并发改写或缺少锁支持时，串行处理。只以票据记载认领和交付状态。拒绝写入时重读原件，处理冲突后再试。
