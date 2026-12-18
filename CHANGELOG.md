@@ -1,0 +1,58 @@
+# 版本历史 · Changelog
+
+[中文首页](README.md) · [English](README.en.md) · [GitHub Releases](https://github.com/erra-yg/project-workflow/releases)
+
+这里按版本记录使用方式和迁移要求。日期取自对应版本的源码提交。1.0.0 至 1.2.0 的标签和发布说明为事后补建，GitHub 显示的发布日期可能较晚。
+
+Dates below refer to the source history. Tags and release notes for versions 1.0.0 through 1.2.0 were added retrospectively. GitHub publication dates can differ.
+
+## [1.3.0](https://github.com/erra-yg/project-workflow/releases/tag/v1.3.0) · 2026-12-18
+
+### 逐票派发、Prewalk 与用量管理
+
+- 管理者按票启动独立执行会话。Prewalk 在同一张票内完成设计、核查与实施交接，支持一次获批的补充分析和可选复核。
+- 个人配置分别声明角色偏好、客户端与自动派发权限。可分别限制分析和实施使用的模型及推理强度。
+- 新增工作量分级、按进程号等待、可读额度查询和分阶段消耗记录。客户端支持决定可采集范围，采样可能延迟。
+- **升级前**核对仍在写入的会话。旧版暂停票可能缺少阶段记录，按[接续旧票](docs/usage.md#接续旧票)核实后迁移。安装新版本保留各项目的版本选择。
+
+The manager now dispatches tickets to separate sessions. Prewalk hands a reviewed design to a fresh implementation session. Personal profiles define dispatch permissions and per-model ceilings. The CLI adds workload estimates, local process waiting, and usage reports where telemetry is available. [Check in-flight tickets before upgrading](docs/usage.en.md#upgrade-an-existing-project).
+
+[与 1.2.0 比较 · Compare](https://github.com/erra-yg/project-workflow/compare/v1.2.0...v1.3.0)
+
+## [1.2.0](https://github.com/erra-yg/project-workflow/releases/tag/v1.2.0) · 2026-12-16
+
+### Project Loop 与自动化程度
+
+- 新增常驻管理技能 `project-loop`。高自动化通常集中审定方向和预算，低自动化增加任务草案审阅。
+- 新增循环状态、项目外治理锁、批量发布与运行登记。保留独立决策、执行和文件交接。
+- 安装器增加 Gemini CLI 技能目录和 `--platform all`。接入前核对客户端派发能力。
+
+The new manager skill coordinates rounds with one or two routine approval points. Project locks, recorded loop state, and batch launch support managed execution. The installer adds Gemini CLI and the `all` target.
+
+[与 1.1.0 比较 · Compare](https://github.com/erra-yg/project-workflow/compare/v1.1.0...v1.2.0)
+
+## [1.1.0](https://github.com/erra-yg/project-workflow/releases/tag/v1.1.0) · 2026-12-14
+
+### 执行票审定与分级交付
+
+- 审定草案时逐票说明执行者建议和理由，聚焦决定成败的 3 至 5 条验收条件。
+- 常规交付在原票记录结论和证据，复杂分析单独撰写报告。
+- 标签包含当天补充的逐票审定说明。若本地已有内容不同的同号发行副本，请保留原件，先核实差异。
+
+Ticket review now covers the proposed executor and rationale. Acceptance focuses on three to five decisive checks. Routine results stay on the ticket and substantial analyses get separate reports. This tag includes the same-day review clarification.
+
+[与 1.0.0 比较 · Compare](https://github.com/erra-yg/project-workflow/compare/v1.0.0...v1.1.0)
+
+## [1.0.0](https://github.com/erra-yg/project-workflow/releases/tag/v1.0.0) · 2026-12-12
+
+### 本地项目记录与跨会话接续
+
+首次发布 `project-setup`、`decision-session`、`ticket-run` 与 `grilling`。本地工具管理票据依赖、授权、运行和恢复。安装器支持 Codex 与 Claude Code。
+
+The initial release includes four skills, local project records, ticket dependencies, resumable runs, and an installer for Codex and Claude Code.
+
+## 版本约定 · Version policy
+
+需要不兼容迁移时提升主版本，增加兼容功能时提升次版本，修复兼容问题时提升修订版本。仅调整介绍或示例可直接更新文档。正式发布时使 `VERSION`、本页、固定的 `vX.Y.Z` 标签与 GitHub Release 相互对应。每个项目通过自己的 `workflow/PROJECT_RULES.md` 选择安装过的发行版本。
+
+Major versions identify incompatible migrations, minor versions add compatible features, and patch versions deliver compatible fixes. Documentation-only changes can ship independently. Published tags stay fixed. Each project selects an installed release independently.

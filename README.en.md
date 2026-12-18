@@ -1,105 +1,270 @@
 # Project Workflow
 
-[中文](README.md)
+[中文](README.md) · [Install](#0-install-and-get-started) · [Example](#1-a-round-of-work) · [Roles](#2-who-does-what) · [Budgets](#3-spending-time-and-quota-well) · [Releases](https://github.com/erra-yg/project-workflow/releases)
 
-**Managed execution in 1.3.0** starts a fresh session for each ticket. Consider splitting independently testable deliverables before estimating requests. For difficult design followed by lengthy implementation, Prewalk lets the manager check a written design and pass it to a new implementation session. Standalone `ticket-run` still supports continuous execution. See [configuration](docs/usage.md), [usage estimates](core/economy.md) and [stage transitions](core/dispatch.md).
+**An AI workflow for research, software development, and engineering projects that span many sessions.**
 
-Local-file governance and a three-role collaboration loop for serious, multi-session research and engineering projects with AI. You retain authority over goals, domain trade-offs, and resource budgets; AI agents divide cognitive labor across Manager, Decision Analyst, and Executor roles, turning every cycle into verifiable, plain-Markdown project records that outlive any chat window.
+Three weeks into a project, I want as much freedom to choose a model for the next task as I had on day one.
 
----
+That's harder than it sounds. By week three, a handful of conversations contain the reasons behind an interface, the experiments that went nowhere, and the assumptions we agreed to revisit. “It already knows the project” starts to carry a lot of weight when I pick a model.
 
-## 1. Why Long-Running AI Projects Drift—and How Local File Sovereignty Fixes It
+I'd happily spend a good chunk of my reasoning budget working out why two experiments disagree. Once the method is settled, I can often use a cheaper model to implement it and run the next batch. And when it's time to reconsider the whole approach, I'd like a fresh pair of eyes on the evidence.
 
-Running a multi-week research or engineering effort inside a single long chat session breaks down in three predictable ways:
+So I started keeping decisions and evidence in local files, choosing models by task, and agreeing up front on what result would settle each question. I keep a manager session open to coordinate the work, check results, and bring decisions back to me.
 
-1. **Context bloat and progressive amnesia**: As transcripts grow and get compacted, early constraints, falsified hypotheses, and hard boundaries erode first, causing agents to reopen settled decisions or repeat costly mistakes.
-2. **Shared blind spots when player and referee are the same session**: When one session invents a hypothesis, edits code or launches heavy computations, and writes its own acceptance summary, unverified assumptions compound downstream—often disguised behind dozens of routine defensive unit-test logs that hide missing scientific or engineering criteria.
-3. **High-density telegraphic output fatigue**: Deep-reasoning models frequently emit terse shorthand, defensive disclaimers, and raw operational minutiae, forcing the human operator to burn attention decoding walls of text across multiple windows instead of making high-leverage directional choices.
+Project Workflow packages those habits into **five agent skills and a local Python CLI**. You can use one model in separate sessions, mix reasoning levels under one subscription, or work across providers. With dispatch configured, **the manager is usually the only session I talk to.**
 
-Project Workflow anchors long-horizon work on three foundations:
+## 0. Install and get started
 
-- **Local file sovereignty and constant O(1) context overhead at 1,000+ tickets**: Durable goals live in `PROJECT.md`, evolving domain understanding and long-term rulings live in `wiki/`, ticket dependency graphs, batch runs, and loop checkpoints live in `workflow/`, and reproducible evidence lives in `results/`. Verified by `tests/scale.py`, querying ready work on ticket #1,001 injects the exact same character count of unrelated history as on ticket #1. No background daemon, database, or cloud account is required; uninstalling the tool leaves a clean, human-readable Markdown archive.
-- **Hard separation between decision and execution**: Reviewing outcomes, debating direction, and publishing tickets never trigger code edits or expensive runs automatically. Executors operate strictly inside locked ticket scopes and approved methods, without authority to rewrite project goals or relax acceptance bars.
-- **Pre-declared falsifiable criteria and two-tier crisp delivery**: Every ticket focuses on **3 to 5** decisive hard criteria (research tickets pre-declare independent baselines, magnitudes, and stopping rules—falsifying a hypothesis is a valid delivery, while failing acceptance never passes as done; routine edge-case guards belong in automated test suites). Routine engineering tasks close directly in the ticket's `Outcome` with a compact metrics table, while mechanism investigations and trade-off studies produce focused standalone reports; multi-ticket shared products undergo series acceptance to catch shared-input or self-validation flaws.
+### Ask your agent to install it
 
----
+Give an agent with terminal and local file access this prompt.
 
-## 2. Core Philosophy: Three Cognitive Roles Decoupled from Vendor Subscriptions
-
-Everyone's AI subscriptions differ. Rather than locking you into fixed model names, Project Workflow organizes collaboration around three orthogonal **cognitive roles**:
-
-| Role | Skill | Cognitive Responsibility | Ideal Model Profile |
-|---|---|---|---|
-| **Manager & Chief of Staff** | `project-loop` | **The single resident window where the human works**, fulfilling three duties: (1) **Plain-spoken human communication**, distilling dense findings into clear prose so you never wade through telegraphic dumps; (2) **Independent penetrating scrutiny**, directly auditing ticket `Outcome` entries, core tables in `results/`, and file links in an isolated context (forming a blind judgment before reading proposals on major route shifts) to break shared blind spots; (3) **Workflow and gate steward**, enforcing per-round budget cards and `pw.py` kernel file locks across the loop | Clear natural writing, strong independent critical judgment, and steady context discipline |
-| **Decision Analyst** | `decision-session` | Cross-ticket deep analysis of experimental and engineering evidence, uncovering failure mechanisms, counterexamples, and error cancellations; maintaining `wiki/` knowledge and drafting short specs plus 3–5 criterion ticket drafts (and tackling high-complexity tickets when needed) | Maximum reasoning depth for causal diagnosis and rigorous architectural or experimental design |
-| **Executor** | `ticket-run` | Advancing single tickets or dependency-ordered batches inside locked authorization bounds, delivering reproducible evidence cleanly, and calling `pause` immediately when hitting reserved domain judgments or broken preconditions rather than guessing | Reliable instruction following, steady tool execution, and strong cost-efficiency |
-
-**Adaptable to any subscription setup**: With multi-vendor subscriptions, a battle-tested combination assigns an articulate, independently minded model family (such as Gemini or Claude) as the **Manager**, a maximum-depth reasoning tier (such as a high-reasoning GPT tier) as the **Decision Analyst** and complex-ticket solver, and a fast, dependable execution tier for routine **Executor** tickets—heterogeneous model families naturally avoid sharing identical reasoning blind spots. If you subscribe to only a single provider (only Gemini, only Claude, or only GPT), you can map the exact same three roles across distinct model tiers or isolated fresh sessions to preserve role separation and independent review.
-
----
-
-## 3. How You Work: `project-loop` (Low & High Automation) and Direct Primitives
-
-For day-to-day work, stay inside a single **`project-loop`** Manager session. Mechanical safety lives inside compound `pw.py` primitives—`pw.py guard` (holding a non-inherited OS kernel file lock outside the workspace to physically block running worker sessions from calling governance commands) and `pw.py launch` (validating the round budget, publishing a ticket batch, checking project links, and opening a run in one atomic call)—keeping token overhead low and model attention focused on technical substance:
-
-```mermaid
-flowchart TD
-    Exec["Executor (ticket-run): Advance scoped tickets under guard lock & deliver Outcome / results"] --> Review["Decision Analyst (decision-session): Audit cross-ticket mechanisms & propose next steps"]
-    Review --> Audit["Manager (project-loop): Spot-check raw tables & links; blind-first judgment on major pivots"]
-    Audit --> Stop1["Human Checkpoint 1 (Both tiers stop): Read clear review, rule on trade-offs & confirm budget card"]
-    Stop1 --> Draft["Decision Analyst (same-round resume): Update wiki & draft tickets with 3-5 hard criteria"]
-    Draft --> Check{"Manager audits ticket drafts"}
-    Check -->|"Low Automation: present draft review"| Stop2["Human Checkpoint 2 (Low tier default): Delegate dispatch or command interactive window directly"]
-    Check -->|"High automation within budget"| Launch["pw.py launch publishes the batch, pw.py dispatch starts each ticket"]
-    Check -->|"High Automation: defect & revisions <= 2"| Draft
-    Check -->|"High Automation: hits any of 4 escalation red lines"| Stop2
-    Stop2 --> Launch
-    Launch --> Exec
+```text
+Read https://github.com/erra-yg/project-workflow and install Project Workflow.
+Recommend a role assignment based on my clients, subscriptions, and model
+preferences. Tell me which handoffs can run automatically and which need me.
+Verify the skills and CLI without starting any project work.
 ```
 
-- **`project-loop` Low Automation (Two opinion checkpoints + hybrid takeover, recommended default for exploration)**: Stops **twice** per round—at the outcome/direction opinion and at the initial ticket-draft/executor-tier opinion (without privately rewriting drafts first, saving wasted tokens if you adjust direction). At every stop you can either tell the Manager to dispatch the next step in the background, or step directly into an interactive Decision/Execution window to issue commands yourself and tell the Manager to inspect updated disk files (`check --links`) when done. It supersedes manual two-window ping-pong while preserving full hands-on control.
-- **`project-loop` High Automation (Single checkpoint + budget-card closed loop, built for high-velocity execution)**: Stops **once** per round when the Manager delivers its verified outcome/direction opinion together with a 3–4 line **proposed round budget card** (`max_tickets`, `parallel`, resource `limits`, `max_executor`). Once you approve, `wiki/` updates, ticket drafting, bounded rework (up to 2 revisions), atomic batch publication, locked execution, and next-round verification run automatically until the next Human Checkpoint. Hitting any of four hard red lines before launch—exceeding the budget card, altering approved scope/criteria, touching irreversible actions or top-level rules, or failing audit after 2 draft revisions—automatically escalates to a second human stop. Switch between Low and High Automation at any checkpoint in one sentence.
-- **Direct Foundation Mode & Standalone `grilling`**: Without a Manager session, invoke `decision-session` and `ticket-run` directly in alternation (stopping `project-loop` leaves standard files ready for immediate direct use). The fifth skill, `grilling`, runs anywhere—even outside initialized projects—to stress-test any idea round by round along its dependency tree.
+### Install it yourself
 
----
-
-## 4. Installation, Recommended Dispatch Channel, and Quick Start
-
-Requires Python 3.10 or later. From this repository directory:
+Use Python 3.10 or later. This installs the skills for all three clients.
 
 ```sh
-# Default: install for Codex (~/.agents/skills)
-python3 install.py
-
-# Install for Claude Code (~/.claude/skills) or Gemini CLI (~/.gemini/config/skills)
-python3 install.py --platform claude
-python3 install.py --platform gemini
-
-# Install across Codex, Claude Code, and Gemini in one step (symlinked directories deduplicate automatically)
+git clone https://github.com/erra-yg/project-workflow.git
+cd project-workflow
 python3 install.py --platform all
 ```
 
-### Cross-Session Dispatch Recommendation (For Humans and AI Install Assistants)
+For a single client, substitute one of these commands for the last line.
 
-When `project-loop` dispatches headless Decision Analyst or Executor sessions in the background:
-
-1. **Primary recommendation when dispatching to Codex**: Install **[`Napoleoncqf/claude2codex`](https://github.com/Napoleoncqf/claude2codex)** (cloned into your skills directory under the folder name `dispatch-codex`). Many similarly named wrappers exist online—use this specific repository: it runs with zero daemons or MCP servers, and includes an end-of-turn hang watchdog, automatic backoff-retry when a model hits server capacity, and explicit session `--resume` support (with `project-loop`, pass `--no-channel` for deterministic file-and-exit handoff).
-2. Without a personal profile, see [dispatch setup](docs/usage.md) for the limited native CLI compatibility mode. Low automation also supports file handoff across interactive windows.
-
-> **Note for AI Assistants Cloning and Installing This Repository**: After running `install.py`, ask the user which clients will host their Manager, Decision Analyst, and Executor roles. Whenever Codex will serve as Decision Analyst or Executor, explain why [`https://github.com/Napoleoncqf/claude2codex`](https://github.com/Napoleoncqf/claude2codex) (`dispatch-codex`) is the primary recommended dispatcher and ask whether they want to install and configure it now, or use the native headless CLI fallback (or pure file-handoff Low Automation).
-
-### Skills and Project Layout
-
-| Skill | Purpose |
+| Client | Command |
 |---|---|
-| `project-setup` | Initialize or adopt a project, record role/dispatch preferences, inspect links, or upgrade versions |
-| `project-loop` | **Primary daily entry**: drive Low Automation (2 checkpoints) or High Automation (1 checkpoint) as Manager |
-| `decision-session` | Decision Analyst role: audit cross-ticket outcomes, maintain `wiki/`, and draft (or in direct mode publish) tickets |
-| `ticket-run` | Run a ticket, a Prewalk stage, split packages or standalone continuous batches, and recover interrupted work |
-| `grilling` | Standalone dependency-ordered design discussion skill usable in any folder without project initialization |
+| Codex | `python3 install.py --platform codex` |
+| Claude Code | `python3 install.py --platform claude` |
+| Gemini CLI | `python3 install.py --platform gemini` |
 
-Open a client session at your target project root, run `$project-setup` (or select the named skill in your client), then start `$project-loop` in Low or High Automation. Goals live in `PROJECT.md`, tickets/discussions/runs/loop state under `workflow/`, durable knowledge and decisions under `wiki/`, and verifiable deliverables under `results/`.
+### Start a project
 
-[Operations & Dispatch Setup](docs/usage.md) · [CLI Tool Reference](core/tool.md) · [File Templates](core/templates.md)
+Open a fresh session in **your own project's root directory**. For a new or existing project, try this.
 
-Thanks to Matt Pocock for [Skills for Real Engineers](https://github.com/mattpocock/skills), which inspired dependency-ordered grilling, execution tickets, and file-based project management. See [Credits](ACKNOWLEDGEMENTS.md) and [MIT License](LICENSE).
+> Use `project-setup` to set up this project. Check existing instructions, goals, and work in progress. Agree on the scope of your authority with me.
+
+Once the project is ready, give the manager a question to investigate.
+
+> Use `project-loop` to manage this project. Review the evidence so far, recommend what to do next, and propose a budget. Wait for my approval.
+
+The skills and internal guides are written in Chinese. You can request English reports and discussions. See the [English setup and operations guide](docs/usage.en.md) for installation, configuration, and recovery.
+
+File handoffs work without a dispatcher. Automatic dispatch requires a compatible client and a [personal model profile](docs/usage.en.md#configure-dispatch). For Codex we recommend [claude2codex](https://github.com/Napoleoncqf/claude2codex), installed as `dispatch-codex`.
+
+<details>
+<summary>Instructions for an agent installing Project Workflow</summary>
+
+Check Python, available clients, and existing skills. Preserve local edits. Ask which models the operator wants for management, analysis, execution, and review. Check availability and permission separately. For Codex, explain how the recommended adapter resumes specific sessions and passes work through files. Ask before adding it. Check the installed client's arguments and subscription limits, verify the CLI, skill discovery, and project version, and confirm authorization before dispatching real work.
+
+</details>
+
+## 1. A round of work
+
+Imagine you're building a search tool for a local document collection. Keyword search works. Would semantic search be worth maintaining? This fictional example uses high automation. The numbers are illustrative. Lines in angle brackets summarize work happening in the background.
+
+```text
+Operator
+  I have 100,000 documents. I keep losing papers when all I remember
+  is the idea. Try semantic search. Watch what happens to exact names.
+
+  <Manager checks the project record and commissions an analysis>
+  <Decision Analyst investigates the implementation and evaluation options>
+  <Manager checks the evidence>
+
+Manager
+  Let's score the two query types separately. The overall hit rate
+  could hide a regression in one of them.
+
+  S-I01  Build a benchmark and measure the baseline. Standard reasoning.
+  S-I02  Build and test a hybrid prototype. Use a stronger model for
+         design and a standard model for implementation.
+
+  <Alternatives, acceptance criteria, and estimated usage>
+  Two tickets, one at a time. Build one full experimental index.
+  Leave the production index untouched. Reserve high reasoning
+  for analysis and design.
+
+Operator
+  Approved. Go ahead.
+
+  <Decision Analyst records the decision and drafts two tickets>
+  <Manager checks dependencies, budget, and acceptance criteria>
+  <S-I01 · Executor measures the baseline>
+  <S-I02 · Designer delivers the plan. Manager checks it and hands it off>
+  <S-I02 · A fresh session implements the plan, builds the index, and tests it>
+  <A new Decision Analyst reviews the results. Manager checks raw data and usage>
+
+Manager
+  More searches succeed overall, but exact-name searches got worse.
+
+  Target document in the top ten       Baseline     Hybrid
+  Exact names                            96/100     88/100
+  Descriptions of the content            61/100     82/100
+  Total                                 157/200    170/200
+
+  I'd keep the current default and investigate whether we can
+  detect the query type and route each search automatically.
+  <Evaluation data, usage, and proposed budget for the next round>
+
+Operator
+  I'll choose. Add a --semantic flag and skip the classifier.
+```
+
+Once the project was underway, you made one decision during the round. You approved the plan and budget. Your last message sets the direction for the next round and saves an entire investigation.
+
+<details>
+<summary>See the files and the second ticket</summary>
+
+```text
+PROJECT.md                          Goals, success criteria, and boundaries
+wiki/                               Decisions and their rationale
+workflow/PROJECT_RULES.md           Project rules and pinned version
+workflow/discussions/search/        Proposals, drafts, and design notes
+workflow/tickets/S/S-I02.md         Ticket and outcome
+workflow/runs/                      Authorized scope for each run
+workflow/usage/S-I02.json           Available usage records for this ticket
+results/                            Reports and links to primary evidence
+```
+
+Here is the second draft. Replace the example model names from the [sample profile](core/models.example.yaml) with actual client identifiers.
+
+```markdown
+---
+title: Implement and evaluate hybrid search
+depends_on: [S-I01]
+executor:
+  mode: prewalk
+  model: worker
+  reasoning: medium
+  analysis: {model: planner, reasoning: high}
+  design: workflow/discussions/search/hybrid-plan.md
+  requests: 180
+---
+## Acceptance criteria
+1. Use the same corpus snapshot, queries, and target documents as S-I01.
+2. Report top-ten hits by query type and save per-query changes for review.
+3. Verify the production index is untouched. Record build time and peak memory.
+```
+
+The CLI assigns the ticket ID at publication. The executor writes the findings, limitations, and evidence locations in the ticket's `Outcome`.
+
+</details>
+
+## 2. Who does what
+
+| Role | Responsibility |
+|---|---|
+| **You (Operator)** | Set direction, authorize resources, and decide which trade-offs and results you accept. |
+| **Manager** | Talk to you, coordinate the work, check primary evidence, and make recommendations. |
+| **Decision Analyst** | Investigate causes, compare options, interpret results across tickets, and draft the next set. |
+| **Executor** | Handle one ticket or stage in a dedicated session. Design, implement, test, or run experiments and return evidence. |
+
+A **ticket** describes a piece of work you can evaluate on its own. One model can fill several roles in separate sessions. The manager also checks whether the output of one ticket is suitable input for the next.
+
+| Who handles each step? | High automation | Low automation |
+|---|:---:|:---:|
+| Review findings and approve direction and budget | **You** | **You** |
+| Record decisions and draft tickets | AI | AI |
+| Approve tasks, assignments, and acceptance criteria | AI | **You** |
+| Dispatch work and handle handoffs | AI | AI |
+| Check results, tally usage, and prepare recommendations | AI | AI |
+| **Usual decision points per round** | **1** | **2** |
+
+```mermaid
+flowchart TD
+    A["Analyst reviews results, Manager checks evidence"] --> B["You · Approve direction and budget"]
+    B --> C["Analyst drafts tickets, Manager reviews them"]
+    C -->|Low automation| D["You · Approve tickets and assignments"]
+    C -->|High automation within scope| E["Manager dispatches each ticket"]
+    D --> E
+    E --> F["Executor delivers, Manager verifies"]
+    F --> A
+```
+
+<sub>Diagram adapted from the [original project loop](https://github.com/erra-yg/project-workflow/blob/33626f7/README.en.md) using [GitHub's Mermaid example](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/creating-diagrams).</sub>
+
+The counts assume dispatch is configured and work stays within scope. I like to review individual tickets while exploring a new direction. Once the method and acceptance criteria are clear, I'm happy to approve a budget and let the manager proceed. You can switch modes at a decision point.
+
+Prefer to pick sessions yourself? Ask the manager to write the brief to disk. Work in another window, then return and ask the manager to check the files. You can also alternate between `decision-session` and `ticket-run` directly.
+
+## 3. Spending time and quota well
+
+I budget **my attention**, **model quota**, and **compute time** separately. They trade off against each other. Spending more reasoning on experimental design can save days of compute. Asking one question about a requirement can eliminate the experiment altogether.
+
+### Choosing a model
+
+| What you have | How to use it |
+|---|---|
+| One model | Separate analysis, execution, and review into different sessions. Adjust reasoning effort where supported. |
+| Several models on one plan | Reserve deeper reasoning for difficult choices. Use a lower-cost model for routine implementation and batch work. |
+| Multiple subscriptions | Factor in model strengths, remaining allowance, reset times, and client capabilities. |
+
+### When to use Prewalk
+
+The hardest part of a task can be concentrated in the first few decisions. In the search example, the important choice was how to measure quality. Once the query set, breakdown, and acceptance criteria were fixed, another session could take it from there.
+
+**Prewalk splits a single ticket into design and implementation sessions.** The designer records the method, interfaces, steps, checks, and stop conditions. The manager reviews the plan and hands it to a fresh session if the scope and authorization still hold. The owner and acceptance criteria stay with the ticket. You can authorize one clarification round or a final review by the designer.
+
+| Work | My choice |
+|---|---|
+| Clear method, short task | Have a lower-cost model do it directly. |
+| Hard reasoning, little implementation | Keep it in one strong session and save the handoff. |
+| Hard design, lengthy implementation | Use Prewalk. |
+| Each experiment may change the method | Keep the research session together. |
+| Several independently useful results | Write separate tickets with explicit dependencies. |
+
+### Long sessions and long jobs
+
+The manager estimates requests separately from machine time. By default, an estimate above 150 requests prompts a review of splitting or handing off work. Keeping a ticket above 400 requires a written reason. Repeated context compaction, large inputs, or successive waits without output are reasons to reconsider the session.
+
+For a long job, a local process can wait on its PID, reducing model calls to check progress. At the end of a round, the manager can review request counts by ticket, model, and stage, plus token totals and recorded compute and wait times. External timings need to be recorded. Built-in metering depends on readable local Codex logs. Missing data stays unknown. These figures cannot determine the actual charge against a shared subscription.
+
+The [scale test](tests/scale.py) holds the ready task constant and adds either 0 or 1,000 completed tickets. The two queries returned identical output. That measures how much text the candidate list contributes. The full session still needs to read whatever evidence the task requires.
+
+## 4. Why I let an agent work for hours
+
+**Decide what would settle the question.** Each ticket has three to five criteria that matter to the outcome. Routine safeguards belong in automated tests. Finding the exact-name regression answered the search question. A well-supported negative finding can complete a research ticket.
+
+**Get a separate review.** Each round starts a fresh analysis session. The manager checks the underlying evidence. For a major change of direction, the manager records an independent assessment of the facts and counterexamples before reading the analyst's recommendation. You get to see where they disagree.
+
+**Enforce what the CLI can check.** It checks dependencies, ticket counts, parallelism, and approved model ceilings. During dispatch, a file lock outside the project restricts other sessions from changing scheduling state through the same tool. Prewalk compares the design's SHA-256 digest before implementation. File permissions, machine limits, and domain judgments need their own controls.
+
+**Know when to stop.** Budget overruns, expanded scope, changes to acceptance criteria, irreversible actions, or material defects after two draft revisions come back to you. If quota runs out or a configured request limit trips, check the job state before resuming. Monitoring can lag. External jobs may still be running.
+
+The manager session drives scheduling. After an interruption, the next session checks existing processes, queues, and outputs against the project record before starting more work.
+
+## 5. When it earns its keep
+
+Repeated experiments, handoffs, and independent review justify the setup. For a short prototype or a one-off script, I'd usually skip the management loop.
+
+The CLI runs locally without a separate database or daemon. Dispatch depends on client support and your authorization. Locks coordinate processes sharing the same filesystem and locking conventions. Installing the skills verifies placement. Check dispatch, resume, and metering separately for each client.
+
+## 6. Skills and documentation
+
+| Skill | When to use it |
+|---|---|
+| [project-setup](skills/project-setup/SKILL.md) | Set up, inspect, or upgrade a project. |
+| [project-loop](skills/project-loop/SKILL.md) | Manage rounds, dispatch work, and check results across tickets. |
+| [decision-session](skills/decision-session/SKILL.md) | Review evidence, prepare decisions, and draft tickets. |
+| [ticket-run](skills/ticket-run/SKILL.md) | Execute a ticket or stage, work through a series, or recover interrupted work. |
+| [grilling](skills/grilling/SKILL.md) | Test an idea and its assumptions, even outside a project. |
+
+[English operations guide](docs/usage.en.md) · [Sample configuration](core/models.example.yaml) · [Handoffs in Chinese](core/dispatch.md) · [CLI reference in Chinese](core/tool.md)
+
+## 7. Version history
+
+[Changelog](CHANGELOG.md) · [GitHub Releases](https://github.com/erra-yg/project-workflow/releases)
+
+Each project pins its own version in `workflow/PROJECT_RULES.md`. You can migrate projects independently after installing an update.
+
+## 8. Credits and license
+
+Thanks to [Matt Pocock](https://github.com/mattpocock/skills) for sharing the engineering skills and practices that inspired this project, including the original `grilling` skill. See [acknowledgements](ACKNOWLEDGEMENTS.md) and the [MIT license](LICENSE).
