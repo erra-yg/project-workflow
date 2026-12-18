@@ -9,10 +9,11 @@ from urllib.parse import unquote, urlsplit
 from markdown_it import MarkdownIt
 
 from document import encode, parse, read, save
+import routing
 
 IDENTITY = re.compile(r"([A-Z][A-Z0-9_-]*)-I([0-9]+)")
 STATES = ("unassigned", "claimed", "paused", "resolved", "cancelled")
-MODES = ("single", "split")
+MODES = ("single", "split", "prewalk")
 MARKDOWN = MarkdownIt()
 
 
@@ -54,7 +55,16 @@ def validate(fields: dict, path: Path) -> None:
     executor = fields.get("executor")
     require(isinstance(executor, dict) and nonempty(executor.get("model"))
             and nonempty(executor.get("reasoning")) and executor.get("mode") in MODES,
-            f"{path} 需要 executor.model、reasoning 和 mode (single/split)")
+            f"{path} 需要 executor.model、reasoning 和 mode (single/split/prewalk)")
+    routing.validate(executor)
+    if "flow" in fields:
+        flow = fields["flow"]
+        stages = ("analysis", "supplement", "implementation", "review") if executor["mode"] == "prewalk" else ("implementation",)
+        require(isinstance(flow, dict) and flow.get("stage") in stages
+                and flow.get("status") in ("ready", "running", "interrupted", "returned", "delivered")
+                and isinstance(flow.get("sessions"), dict)
+                and all(k in ("analysis", "implementation") and nonempty(v)
+                        for k, v in flow["sessions"].items()), f"{path} 阶段或会话记录无效")
     if state in ("claimed", "paused"):
         require(nonempty(fields.get("owner")) and nonempty(fields.get("authority")),
                 f"{path} 缺少 owner 或 authority")
@@ -108,6 +118,7 @@ class Board:
         self.discussions = inside(root, config.get("discussions", "workflow/discussions"))
         self.loop_file = inside(root, config.get("loop", "workflow/loop.md"))
         self.tickets: dict[str, Ticket] = {}
+        self.designs = set()
         self.reserved = config.get("reserved_through", {})
         require(isinstance(self.reserved, dict) and all(type(n) is int and n >= 0
                 for n in self.reserved.values()), "reserved_through 需要系列与非负整数")
@@ -123,6 +134,16 @@ class Board:
 
     def add(self, ticket: Ticket) -> None:
         validate(ticket.fields, ticket.path)
+        executor = ticket.fields["executor"]
+        if executor["mode"] == "prewalk":
+            design = inside(self.root, executor["design"])
+            require(design.suffix == ".md" and not design.is_relative_to(self.directory)
+                    and not design.is_relative_to(self.runs) and design not in (
+                        self.loop_file, self.root / "PROJECT.md", self.root / "AGENTS.md",
+                        self.root / "workflow/PROJECT_RULES.md"),
+                    "设计稿不得覆盖项目规则、入口、票据或运行记录")
+            require(design not in self.designs, "每张 Prewalk 票须有独立的设计稿")
+            self.designs.add(design)
         require(ticket.identifier not in self.tickets, f"重复票号 {ticket.identifier}")
         self.tickets[ticket.identifier] = ticket
 
@@ -172,7 +193,7 @@ class Board:
                     "草案必须位于讨论目录")
             fields, body = read(path)
             require(nonempty(approval) and body.strip(), "请填写发布裁决出处和草案正文")
-            require(not any(k in fields for k in ("execution", "owner", "run", "authority")),
+            require(not any(k in fields for k in ("execution", "owner", "run", "authority", "flow")),
                     "草案不能预设状态、认领或执行授权")
             origin = path.relative_to(self.root).as_posix()
             for existing in self.tickets.values():
@@ -259,6 +280,9 @@ class Board:
                 require(nonempty(opts.evidence), "须给出执行条件已经满足的证据")
                 fields["condition_evidence"] = opts.evidence
             fields.update(execution="claimed", owner=opts.owner, authority=opts.authority)
+            if action == "claim":
+                fields["flow"] = dict(stage="analysis" if fields["executor"]["mode"] == "prewalk"
+                                      else "implementation", sessions={}, status="ready")
             fields.pop("resume", None)
             if opts.run:
                 fields["run"] = opts.run
@@ -266,6 +290,10 @@ class Board:
             require(nonempty(opts.reason), "请给出等待事项、进展与恢复条件")
             fields.update(execution="paused", resume=opts.reason)
         elif action == "resolve":
+            flow = fields.get("flow", {})
+            if fields["executor"]["mode"] == "prewalk" or flow.get("managed"):
+                require(flow.get("status") == "delivered", "尚未完成阶段交付或设计复核")
+            require(not flow.get("waiting"), "仍有待核查作业")
             require(nonempty(opts.evidence), "请给出验收证据和 Outcome 位置")
             self.check_products(ticket)
             fields.update(execution="resolved", acceptance=opts.evidence)

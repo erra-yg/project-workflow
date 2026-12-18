@@ -23,7 +23,21 @@ executor:
 ## Outcome
 ```
 
-正式票的 `id` 为大写系列代号加 `-I` 和正整数。`depends_on` 填入本票完整执行与收口所必需的直接前置票号；可选 `conditions` 为认领前须由人或代理核实的条件列表；`priority` 为整数（越大越优先）；`products` 为已有的项目内交付文件相对路径列表；`executor.mode` 取 `single` 或 `split`。票头为工具维护的标准 YAML 映射，说明性文字全部放在正文：
+正式票 id 由大写系列代号、-I 和正整数组成。depends_on 填直接前置票号，conditions 列认领前核实的条件，priority 为整数，products 指向现有交付入口。单票模式为 single、split、prewalk。连贯推进按运行记录组织多票。以下为 Prewalk 的 executor 替换示例，模型占位名按个人配置替换。
+
+```yaml
+executor:
+  mode: prewalk
+  model: worker
+  reasoning: medium
+  analysis: {model: planner, reasoning: high}
+  design: workflow/discussions/topic/implementation-plan.md
+  supplement: true
+  review: false
+  requests: 180
+```
+
+每票单独使用一份设计稿。requests 表示预计请求上限，特大型单票加 size_reason。仅在明确批准硬上限且计数与停止通道可用时填 request_limit。supplement 和 review 默认关闭。正式票的 flow 由工具维护。正文写明以下内容。
 - `目标与依据` 用两三句通顺的话说清本票解决什么具体问题、交付给谁使用，引用共享依据而不重复抄写通用项目规则；
 - `验收条件` 聚焦 3 至 5 条决定成败的核心判据（常规防错检查归入自动化测试）；
 - `适用边界与交付` 明确交付入口、真实适用限制，并指明采用 `Outcome` 直接收口还是撰写精炼独立报告；

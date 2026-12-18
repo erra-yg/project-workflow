@@ -1,0 +1,19 @@
+# 仅在自己的配置目录启用。替换模型名，并按订阅开通派发权限。
+updated: "填写确认日期"
+subscriptions: {local: "标准速度，注明套餐边界"}
+evidence: []
+clients:
+  local:
+    command: [~/.agents/skills/dispatch-codex/scripts/codex_task.sh, --no-channel]
+    telemetry: codex
+models:
+  planner: {client: local, auto: [high], explicit: [xhigh]}
+  worker: {client: local, auto: [medium]}
+  advisor: {auto: [], note: "只提建议，须人工接管"}
+roles:
+  manager: [worker@medium]
+  decision: [planner@high]
+  analysis: [planner@high]
+  implementation: [worker@medium]
+  review: [advisor@high]
+thresholds: {boundaries: [50, 150, 250, 400], context: 200000, consecutive: 3, compressions: 2, requests: 250, empty_waits: 3}

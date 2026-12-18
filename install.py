@@ -13,7 +13,7 @@ from pathlib import Path
 
 SOURCE = Path(__file__).resolve().parent
 NAMES = ("project-setup", "project-loop", "decision-session", "ticket-run", "grilling")
-GUIDES = ("setup", "loop", "decision", "design", "execution", "report", "recovery", "templates", "tool")
+GUIDES = ("setup", "loop", "decision", "design", "execution", "report", "recovery", "templates", "tool", "dispatch", "economy")
 ENGINE = ("pw.py", "document.py", "requirements.txt", "LICENSE", "ACKNOWLEDGEMENTS.md", "VERSION")
 
 
@@ -35,7 +35,8 @@ def copy_release(base: Path, version: str) -> Path:
     releases = base / "releases"
     releases.mkdir(parents=True, exist_ok=True)
     final = releases / version
-    files = [*ENGINE, "tools/board.py", "tools/workflow.py"]
+    files = [*ENGINE, "tools/board.py", "tools/workflow.py", "tools/routing.py",
+             "tools/dispatch.py", "tools/usage.py", "core/models.example.yaml"]
     files.extend(f"core/{name}.md" for name in GUIDES)
     files.extend(f"skills/{name}/{part}" for name in NAMES
                  for part in ("SKILL.md", "agents/openai.yaml"))

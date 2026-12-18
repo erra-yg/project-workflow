@@ -1,6 +1,8 @@
 """在隔离目录中验证对外命令。"""
 
 import json
+import os
+from unittest.mock import patch
 import shutil
 import subprocess
 import sys
@@ -26,6 +28,10 @@ class Sandbox(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.home = Path(temp.name) / "user"
+        config = patch.dict(os.environ, XDG_CONFIG_HOME=str(self.home / ".config"),
+                            CODEX_HOME=str(self.home / ".codex"))
+        config.start()
+        self.addCleanup(config.stop)
         self.root = Path(temp.name) / "文件 空格"
         self.root.mkdir()
         self.prefix = [sys.executable, "-B", str(SRC / "pw.py"), "--root", str(self.root)]

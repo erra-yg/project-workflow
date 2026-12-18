@@ -2,6 +2,8 @@
 
 [中文](README.md)
 
+**Managed execution in 1.3.0** starts a fresh session for each ticket. Consider splitting independently testable deliverables before estimating requests. For difficult design followed by lengthy implementation, Prewalk lets the manager check a written design and pass it to a new implementation session. Standalone `ticket-run` still supports continuous execution. See [configuration](docs/usage.md), [usage estimates](core/economy.md) and [stage transitions](core/dispatch.md).
+
 Local-file governance and a three-role collaboration loop for serious, multi-session research and engineering projects with AI. You retain authority over goals, domain trade-offs, and resource budgets; AI agents divide cognitive labor across Manager, Decision Analyst, and Executor roles, turning every cycle into verifiable, plain-Markdown project records that outlive any chat window.
 
 ---
@@ -48,7 +50,7 @@ flowchart TD
     Stop1 --> Draft["Decision Analyst (same-round resume): Update wiki & draft tickets with 3-5 hard criteria"]
     Draft --> Check{"Manager audits ticket drafts"}
     Check -->|"Low Automation: present draft review"| Stop2["Human Checkpoint 2 (Low tier default): Delegate dispatch or command interactive window directly"]
-    Check -->|"High Automation: passes within budget"| Launch["pw.py launch atomic batch publish + pw.py guard locked execution"]
+    Check -->|"High automation within budget"| Launch["pw.py launch publishes the batch, pw.py dispatch starts each ticket"]
     Check -->|"High Automation: defect & revisions <= 2"| Draft
     Check -->|"High Automation: hits any of 4 escalation red lines"| Stop2
     Stop2 --> Launch
@@ -82,7 +84,7 @@ python3 install.py --platform all
 When `project-loop` dispatches headless Decision Analyst or Executor sessions in the background:
 
 1. **Primary recommendation when dispatching to Codex**: Install **[`Napoleoncqf/claude2codex`](https://github.com/Napoleoncqf/claude2codex)** (cloned into your skills directory under the folder name `dispatch-codex`). Many similarly named wrappers exist online—use this specific repository: it runs with zero daemons or MCP servers, and includes an end-of-turn hang watchdog, automatic backoff-retry when a model hits server capacity, and explicit session `--resume` support (with `project-loop`, pass `--no-channel` for deterministic file-and-exit handoff).
-2. **Universal fallback**: Wrap official native headless CLIs (such as `codex exec` or `claude -p`) directly under `pw.py guard`—see [Operations & Dispatch Setup](docs/usage.md) for ready-to-use templates. Even with no headless CLI configured, `project-loop` Low Automation works out of the box via local-file handoff across interactive windows.
+2. Without a personal profile, see [dispatch setup](docs/usage.md) for the limited native CLI compatibility mode. Low automation also supports file handoff across interactive windows.
 
 > **Note for AI Assistants Cloning and Installing This Repository**: After running `install.py`, ask the user which clients will host their Manager, Decision Analyst, and Executor roles. Whenever Codex will serve as Decision Analyst or Executor, explain why [`https://github.com/Napoleoncqf/claude2codex`](https://github.com/Napoleoncqf/claude2codex) (`dispatch-codex`) is the primary recommended dispatcher and ask whether they want to install and configure it now, or use the native headless CLI fallback (or pure file-handoff Low Automation).
 
@@ -93,7 +95,7 @@ When `project-loop` dispatches headless Decision Analyst or Executor sessions in
 | `project-setup` | Initialize or adopt a project, record role/dispatch preferences, inspect links, or upgrade versions |
 | `project-loop` | **Primary daily entry**: drive Low Automation (2 checkpoints) or High Automation (1 checkpoint) as Manager |
 | `decision-session` | Decision Analyst role: audit cross-ticket outcomes, maintain `wiki/`, and draft (or in direct mode publish) tickets |
-| `ticket-run` | Executor role: run single tickets, split packages, continuous batches with series acceptance, or crash recovery |
+| `ticket-run` | Run a ticket, a Prewalk stage, split packages or standalone continuous batches, and recover interrupted work |
 | `grilling` | Standalone dependency-ordered design discussion skill usable in any folder without project initialization |
 
 Open a client session at your target project root, run `$project-setup` (or select the named skill in your client), then start `$project-loop` in Low or High Automation. Goals live in `PROJECT.md`, tickets/discussions/runs/loop state under `workflow/`, durable knowledge and decisions under `wiki/`, and verifiable deliverables under `results/`.

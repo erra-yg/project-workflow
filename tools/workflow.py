@@ -15,8 +15,11 @@ from filelock import FileLock, Timeout
 
 from board import Board, STATES, inside, nonempty, require, strings
 from document import encode, parse, read, save
+import dispatch
+import routing
+import usage
 
-GUIDES = ("setup", "loop", "decision", "design", "execution", "report", "recovery", "templates", "tool")
+GUIDES = ("setup", "loop", "decision", "design", "execution", "report", "recovery", "templates", "tool", "dispatch", "economy")
 PLATFORMS = ("codex", "claude", "gemini", "both", "all")
 LOOP_MODES = ("high", "low")
 LOOP_PHASES = (
@@ -98,6 +101,7 @@ def parser() -> argparse.ArgumentParser:
     loop.add_argument("--parallel", type=int)
     loop.add_argument("--limits")
     loop.add_argument("--max-executor")
+    loop.add_argument("--max-analysis")
     loop.add_argument("--max-revisions", type=int)
     loop.add_argument("--next", dest="next_phase", choices=("drafting", "publishing", "executing"))
     loop.add_argument("--next-round", action="store_true")
@@ -113,6 +117,35 @@ def parser() -> argparse.ArgumentParser:
     guard.add_argument("--session-id")
     guard.add_argument("--model")
     guard.add_argument("--reasoning")
+    guard.add_argument("--instruction")
+    guard.add_argument("--permit")
+    models = commands.add_parser("models")
+    models.add_argument("--role")
+    models.add_argument("--requests", type=int)
+    models.add_argument("--quota", action="store_true")
+    models.add_argument("--template", action="store_true")
+    jobs = commands.add_parser("dispatch")
+    jobs.add_argument("ids", nargs="+")
+    jobs.add_argument("--instruction", default="")
+    jobs.add_argument("--permit")
+    step = commands.add_parser("advance")
+    step.add_argument("id")
+    step.add_argument("action", choices=("manual", "accept", "supplement", "finish", "retry", "handoff", "measure"))
+    step.add_argument("--owner", required=True)
+    step.add_argument("--evidence", required=True)
+    step.add_argument("--handoff")
+    step.add_argument("--session-id")
+    step.add_argument("--wait-seconds", type=int)
+    step.add_argument("--compute-seconds", type=int)
+    report = commands.add_parser("usage")
+    scope = report.add_mutually_exclusive_group(required=True)
+    scope.add_argument("--run")
+    scope.add_argument("--id")
+    report.add_argument("--detail", action="store_true")
+    report.add_argument("--summary", action="store_true")
+    wait = commands.add_parser("wait-job")
+    wait.add_argument("--pid", type=int, required=True)
+    wait.add_argument("--timeout", type=int, required=True)
     return p
 
 
@@ -245,6 +278,8 @@ def require_high_budget(fields: dict) -> dict:
     require(type(budget.get("max_tickets")) is int and type(budget.get("parallel")) is int
             and nonempty(budget.get("limits")) and nonempty(budget.get("authority")),
             "高自动化推进前须先通过 loop approve 登记本轮预算卡（max_tickets、parallel、limits）")
+    if routing.profile()["models"]:
+        require(nonempty(budget.get("max_executor")), "自动派发前须明确 --max-executor")
     return budget
 
 
@@ -333,7 +368,11 @@ def manage_loop(board: Board, opts) -> dict:
         if opts.limits is not None:
             budget["limits"] = opts.limits
         if opts.max_executor is not None:
+            routing.caps(opts.max_executor)
             budget["max_executor"] = opts.max_executor
+        if opts.max_analysis is not None:
+            routing.caps(opts.max_analysis)
+            budget["max_analysis"] = opts.max_analysis
         fields["budget"] = budget
         fields["phase"] = target
         if fields["mode"] == "high" and target in ("drafting", "publishing", "executing"):
@@ -359,7 +398,7 @@ def manage_loop(board: Board, opts) -> dict:
             require(fields.get("draft_revisions", 0) <= fields.get("max_revisions", 2),
                     "草案修订次数超限，请先升级由操作者裁决")
         else:
-            require(fields["phase"] == "awaiting_draft_review" or fields.get("budget", {}).get("draft_approved"),
+            require(fields.get("budget", {}).get("draft_approved"),
                     "低自动化须先停在 awaiting_draft_review 并经 loop approve 确认后再进入发布或执行")
     fields["phase"] = target
     return write_loop(board, fields, body, raw, opts.reason or "更新循环阶段")
@@ -401,6 +440,22 @@ def check_overlap(board: Board, scope: list[str]) -> None:
             require(not overlap, f"与已有运行 {previous.stem} 重复 {sorted(overlap)}")
 
 
+def check_models(board, budget, drafts, ids):
+    for key in ids:
+        routing.check_budget(board.get(key).fields["executor"], budget)
+    for name in drafts:
+        path = inside(board.root, name)
+        require(path.is_relative_to(board.discussions), "草案须在讨论目录")
+        fields, _ = read(path)
+        executor = fields.get("executor")
+        require(isinstance(executor, dict) and nonempty(executor.get("model"))
+                and nonempty(executor.get("reasoning")), "草案缺少执行模型或档位")
+        routing.validate(executor)
+        routing.check_budget(executor, budget)
+        if executor.get("requests", 0) > routing.profile()["thresholds"]["boundaries"][-1]:
+            require(nonempty(executor.get("size_reason")), "保留特大型单票须说明 size_reason")
+
+
 def launch_batch(board: Board, opts) -> dict:
     """在单把锁内原子完成预算校验、批量发布、链接检查、运行立项与阶段推进。"""
     rpath = run_file(board, opts.name)
@@ -415,6 +470,7 @@ def launch_batch(board: Board, opts) -> dict:
     if loop_state is not None:
         lfields, lbody, lraw = loop_state
         mode, phase = lfields["mode"], lfields["phase"]
+        require(not lfields.get("active_run"), "仍有活跃运行")
         budget = lfields.get("budget", {})
         if mode == "high":
             require(phase in ("drafting", "publishing"),
@@ -423,8 +479,8 @@ def launch_batch(board: Board, opts) -> dict:
             require(lfields.get("draft_revisions", 0) <= lfields.get("max_revisions", 2),
                     "草案修订次数超限，请升级等待操作者裁决")
         else:
-            require(phase == "publishing" or (phase in ("drafting", "awaiting_draft_review")
-                    and budget.get("draft_approved")),
+            require(phase in ("publishing", "drafting", "awaiting_draft_review")
+                    and budget.get("draft_approved"),
                     "低自动化执行 launch 前须先在 awaiting_draft_review 经 loop approve 确认")
         if "max_tickets" in budget:
             require(budget.get("published", 0) + len(opts.draft) <= budget["max_tickets"],
@@ -442,6 +498,8 @@ def launch_batch(board: Board, opts) -> dict:
             "授权出处、运行限制 limits 和正整数 parallel 必须明确")
     existing_issues = board_issues(board, check_links=True)
     require(not existing_issues, "失效引用 " + ", ".join(existing_issues))
+    check_overlap(board, opts.id)
+    check_models(board, loop_state[0]["budget"] if loop_state else {}, opts.draft, opts.id)
     published = board.publish_many(opts.draft, opts.series, opts.approval, check_links=True)
     pub_ids = [item["id"] for item in published]
     scope = pub_ids + [item for item in opts.id if item not in pub_ids]
@@ -473,9 +531,11 @@ def manage_run(board: Board, opts) -> dict:
             lfields, lbody, lraw = loop_state
             require(lfields["phase"] not in ("reviewing", "awaiting_operator", "escalated"),
                     f"当前循环阶段 {lfields['phase']} 不能直接启动运行")
-            if lfields["mode"] == "low" and lfields["phase"] == "drafting":
+            if lfields["mode"] == "low":
                 require(lfields.get("budget", {}).get("draft_approved"),
                         "低自动化须先经草案审查确认后再启动运行")
+            else:
+                require_high_budget(lfields)
             budget = lfields.get("budget", {})
             if "parallel" in budget:
                 require(opts.parallel <= budget["parallel"], "并行数超出本轮预算卡上限")
@@ -484,6 +544,9 @@ def manage_run(board: Board, opts) -> dict:
         scope = [t.identifier for t in board.select(opts.series, opts.id)
                  if t.state == "unassigned" and t.identifier not in opts.exclude]
         require(scope, "范围内没有未认领的票，已有运行请直接接续")
+        if loop_state:
+            require(not lfields.get("active_run"), "仍有活跃运行")
+            check_models(board, budget, [], scope)
         check_overlap(board, scope)
         fields = dict(scope=scope, status="active", parallel=opts.parallel,
                       authority=opts.authority, limits=opts.limits)
@@ -529,6 +592,10 @@ def manage_run(board: Board, opts) -> dict:
 
 def run_guarded(root: Path, config: dict, pw_lock: Path, glock: Path, opts, cmd: list[str]) -> int:
     """在内核文件锁保护下运行子会话，禁止其调用治理命令并自动同步会话编号与额度中断。"""
+    if opts.instruction:
+        require(not cmd and opts.role == "decision" and opts.model and opts.reasoning,
+                "配置派发需要决策角色、模型和强度")
+        cmd, _ = routing.command(routing.profile(), vars(opts), opts.instruction, opts.session_id, opts.permit)
     require(cmd, "请在 -- 之后提供要派发的子会话命令")
     try:
         with FileLock(str(glock), timeout=0):
@@ -537,6 +604,21 @@ def run_guarded(root: Path, config: dict, pw_lock: Path, glock: Path, opts, cmd:
                 loop_state = active_loop(board)
                 require(loop_state is not None, "请先运行 loop start 启动 project-loop")
                 lfields, lbody, lraw = loop_state
+                if opts.role == "execution":
+                    require(lfields["phase"] == "executing" and lfields.get("active_run"),
+                            "执行须先获批立项")
+                    info = read_run(board, lfields["active_run"])[0]
+                    require(info["status"] == "active" and len(info["scope"]) == 1
+                            and not lfields["budget"].get("max_executor")
+                            and not lfields["budget"].get("max_analysis")
+                            and board.get(info["scope"][0]).fields["executor"]["mode"] == "single"
+                            and not routing.profile()["models"],
+                            "托管执行请使用 dispatch 按票派发")
+                else:
+                    require(opts.phase != "executing" and lfields["phase"] not in ("executing", "paused"),
+                            "决策角色不可进入执行阶段")
+                    if routing.profile()["models"]:
+                        require(opts.instruction, "有个人模型配置时请用 --instruction 派发决策")
                 require(lfields["phase"] != "escalated",
                         "当前处于 escalated 升级停车态，须先经操作者确认调用 loop approve")
                 if opts.revision:
@@ -553,6 +635,12 @@ def run_guarded(root: Path, config: dict, pw_lock: Path, glock: Path, opts, cmd:
                         require_high_budget(lfields)
                     lfields["phase"] = opts.phase
                 entry = lfields.setdefault("sessions", {}).setdefault(opts.role, {})
+                if opts.instruction and opts.session_id:
+                    require((entry.get("id"), entry.get("model"), entry.get("reasoning")) ==
+                            (opts.session_id, opts.model, opts.reasoning),
+                            "续接须使用本轮登记的会话编号、模型和思考强度")
+                elif opts.instruction:
+                    entry.pop("id", None)
                 if opts.session_id:
                     entry["id"] = opts.session_id
                 if opts.model:
@@ -562,6 +650,7 @@ def run_guarded(root: Path, config: dict, pw_lock: Path, glock: Path, opts, cmd:
                 write_loop(board, lfields, lbody, lraw, f"派发 {opts.role} 子会话")
             env = os.environ.copy()
             env["PW_ROLE"] = "worker"
+            env["CODEX_TASK_PROJECT"] = str(root)
             detected_sid = None
             proc = subprocess.Popen(cmd, cwd=str(root), env=env, stderr=subprocess.PIPE)
             assert proc.stderr is not None
@@ -577,7 +666,9 @@ def run_guarded(root: Path, config: dict, pw_lock: Path, glock: Path, opts, cmd:
                 latest = active_loop(board)
                 if latest is not None:
                     lfields, lbody, lraw = latest
-                    if detected_sid:
+                    if opts.instruction and (not detected_sid or (opts.session_id and detected_sid != opts.session_id)):
+                        rc = rc or 1
+                    elif detected_sid:
                         lfields.setdefault("sessions", {}).setdefault(opts.role, {})["id"] = detected_sid
                     tag = "ok" if rc == 0 else "quota_exhausted" if rc == 75 else "error"
                     lfields["last_exit"] = {"role": opts.role, "code": rc, "status": tag}
@@ -651,6 +742,19 @@ def listing(board: Board, opts) -> dict:
 
 def operate(board: Board, opts):
     command = opts.command
+    if command == "advance":
+        return dispatch.advance(board, opts)
+    if command == "usage":
+        ids = read_run(board, opts.run)[0]["scope"] if opts.run else [opts.id]
+        reports = [usage.report(board, key) for key in ids]
+        if opts.summary:
+            require(not opts.detail, "请分别查询汇总或明细")
+            return usage.summary(reports)
+        if not opts.detail:
+            for item in reports:
+                records = item.pop("records")
+                item["models"] = sorted({r["model"]+"@"+r["reasoning"] for r in records if "model" in r})
+        return reports
     if command == "check":
         issues = board_issues(board, opts.links)
         require(not issues, "失效引用 " + ", ".join(issues))
@@ -676,6 +780,7 @@ def operate(board: Board, opts):
                 require(type(budget.get("max_tickets")) is int, "发布前须先登记本轮 max_tickets 预算")
                 require(budget.get("published", 0) + 1 <= budget["max_tickets"],
                         "超出本轮预算卡允许的票数上限")
+        check_models(board, loop_state[0]["budget"] if loop_state else {}, [opts.draft], [])
         summary = board.publish(opts.draft, opts.series, opts.approval)
         if loop_state is not None:
             budget = lfields.setdefault("budget", {})
@@ -686,6 +791,12 @@ def operate(board: Board, opts):
         return mark_reviewed(board, opts)
     if command in ("begin", "hold", "continue", "end"):
         return manage_run(board, opts)
+    if command in ("claim", "resume"):
+        loop_state = active_loop(board)
+        if loop_state:
+            require(loop_state[0]["phase"] == "executing" and opts.run and
+                    opts.run == loop_state[0].get("active_run"), "请核查当前授权运行")
+            routing.check_budget(board.get(opts.id).fields["executor"], loop_state[0]["budget"])
     if command == "claim":
         for path in board.runs.glob("*.md"):
             previous = read_run(board, path.stem)[0]
@@ -701,17 +812,45 @@ def run(root: Path, source: Path, release: str, args: list[str]) -> int:
     opts = parser().parse_args(head)
     require(not tail or opts.command == "guard", "仅 guard 子命令支持在 -- 之后传入外部命令")
     require(root.is_dir(), f"找不到项目目录 {root}")
+    if opts.command == "models":
+        if opts.template:
+            print((source / "core/models.example.yaml").read_text(encoding="utf-8"))
+            return 0
+        profile = routing.profile()
+        profile.pop("clients")
+        if opts.role:
+            require(opts.role in profile["roles"], "个人配置未定义此角色")
+            profile["roles"] = {opts.role: profile["roles"][opts.role]}
+        profile["workload"] = routing.workload(opts.requests, profile)
+        if opts.quota:
+            profile["codex"] = usage.quota()
+        print(json.dumps(profile, ensure_ascii=False))
+        return 0
+    if opts.command == "wait-job":
+        require(opts.pid > 0 and opts.timeout > 0, "进程号与超时须为正整数")
+        os.kill(opts.pid, 0)
+        return subprocess.run(["timeout", str(opts.timeout), "tail", f"--pid={opts.pid}",
+                               "-s", "60", "-f", os.devnull]).returncode
     if opts.command == "guide":
         print((source / "core" / f"{opts.topic}.md").read_text(encoding="utf-8"))
         return 0
     rules = inside(root, "workflow/PROJECT_RULES.md")
     if opts.command != "init":
         require(rules.is_file(), "尚未接入本项目，请使用 project-setup")
-    is_governance = (opts.command in GOVERNANCE
+    is_governance = (opts.command in (*GOVERNANCE, "advance", "dispatch")
                      and not (opts.command == "loop" and opts.action == "status"))
     if is_governance:
         require(os.environ.get("PW_ROLE") != "worker", "受托管子会话禁止调用治理命令")
     pw_lock = inside(root, "workflow/.pw.lock")
+    if os.getenv("PW_TICKET") and opts.command in ("claim", "pause", "resume", "resolve"):
+        require(opts.command == "pause" and opts.id == os.environ["PW_TICKET"],
+                "受托执行者仅可暂停本票，交付后由管理者核查")
+    if opts.command == "dispatch":
+        try:
+            with FileLock(str(guard_lock_path(root, source)), timeout=0):
+                return dispatch.batch(root, read(rules)[0], pw_lock, opts)
+        except Timeout as error:
+            raise ValueError("当前已有派发，请一次指定本批并行票号") from error
     if opts.command == "guard":
         config, _ = read(rules)
         require(config.get("version") == release, "工作流版本已改变")
@@ -724,7 +863,7 @@ def run(root: Path, source: Path, release: str, args: list[str]) -> int:
         require(config.get("version") == release, "工作流版本已改变")
         return operate(Board(root, config), opts)
 
-    read_only = (opts.command in ("list", "show", "check", "init")
+    read_only = (opts.command in ("list", "show", "check", "init", "usage")
                  or (opts.command == "loop" and opts.action == "status"))
     if read_only:
         result = execute()

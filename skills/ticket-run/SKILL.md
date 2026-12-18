@@ -1,9 +1,11 @@
 ---
 name: ticket-run
-description: 在操作者授权范围内严格执行单票、拆分单票、连贯推进或恢复指定的执行任务。查询与审查不触发执行。
+description: 在授权范围内执行严格单票、Prewalk 分阶段交接、拆分单票、连贯推进或中断恢复。查询与审查不触发执行。
 ---
 
 # 执行与恢复
+
+按项目指定版本读取指导。1.3.0 起先核查票头 executor 与 flow，Prewalk、文件移交或托管派发读 `guide dispatch`。选择执行方式、连续长计算或消耗异常读 `guide economy`。受托会话只完成当前阶段并交回，管理会话负责阶段推进。独立交互执行时允许操作者切换模型继续。老版本不添加新字段。
 
 先读取所在项目的入口、`workflow/PROJECT_RULES.md` 和本次明确授权。进入项目根目录，以 `python3 ~/.local/share/project-workflow/pw.py` 为工具入口，运行 `guide execution` 读取项目所选版本的调度规范（Windows 使用安装输出的入口绝对路径）；恢复、移交或处理中断时先读 `guide recovery`；收口交付时读 `guide report`。工具不可用时阅读对应发行包 `core/` 同名文件，并仅在能确认唯一负责人的范围内串行操作。
 

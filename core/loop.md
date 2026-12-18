@@ -1,6 +1,8 @@
 # 管理与参谋循环
 
-通过三个认知角色协调跨会话工作，角色分工与具体厂商订阅解耦：**管理与参谋会话**（本会话，操作者常驻窗口，负责自然语言沟通、独立穿透核查与门禁编排）、**决策分析会话**（按 `decision-session` 深挖机制、更新已获批的 `wiki/` 记录并起草执行票草案，仅写入 `workflow/discussions/`、`wiki/` 及原票裁决补充，禁止调用治理命令）、**执行会话**（按 `ticket-run` 推进已发布票据，单票批次执行严格单票，多票批次执行连贯推进并完成系列验收）。
+管理会话负责独立核查、调度、授权与系列验收。决策分析会话负责调查、已批知识更新及草案。执行会话各自只负责获批的一张票或其中一个阶段。管理者直接派发各票。未启动本循环时仍可独立使用 ticket-run 连贯推进。
+
+先读 `guide economy` 与 `guide dispatch`。有个人配置时决策统一用 `guard --role decision --phase reviewing --model 模型 --reasoning 强度 --instruction 任务`。同轮续接附 --session-id 原编号并重传已批模型与强度，草案阶段改用 drafting，修订加 --revision。下文的外部命令写法只适用于无个人配置的客户端。管理者在预算卡列出 --max-executor 和 --max-analysis 的逐模型上限，按每票情况说明预期消耗与阶段授权，原有人工审定次数不变。
 
 从 `workflow/PROJECT_RULES.md` 或操作者会话指令确定无头派发命令模板与各角色模型配置。向 Codex 派发首选 `dispatch-codex`（`https://github.com/Napoleoncqf/claude2codex`，关闭实时对讲钩子走纯文件与退出态交接），通用后备采用客户端原生无头 CLI；未配置无头通道时采用低自动化本地文件接力。首次启用或恢复时运行 `pw.py loop start --mode high|low`（记录各角色模型与推理强度供同轮续接复用）；退出码 `0` 为正常完成、`75` 为额度耗尽挂起、其他非零为异常中断。
 
@@ -12,7 +14,7 @@
 
 ## 二　裁决归档、草案把关与高低自动化分流
 
-收到操作者回复后，运行 `pw.py loop approve --authority "<裁决出处>" --max-tickets <N> --parallel <P> --limits "<限制>"` 登记当轮授权（可同时传 `--mode high|low` 切换档位）。以 `pw.py guard --role decision --phase drafting -- <续接命令>` 续接同轮决策分析会话（续接失效时从讨论 `README.md` 冷启动），按操作者原意更新 `wiki/` 与原票局部裁决，并按 `guide design` 起草执行票草案（每票 3 至 5 条决定成败的硬判据、指明两级收口方式并按难度分级配置 `executor`）。
+收到操作者回复后，运行 `pw.py loop approve --authority 依据 --max-tickets 数量 --parallel 并行数 --limits 资源限制 --max-executor 模型@强度 --max-analysis 模型@强度` 登记当轮授权。可同时传 `--mode high|low`。按上文方式以 drafting 续接同轮决策分析会话，续接失效时从讨论 README.md 恢复。按操作者原意更新 wiki 与原票局部裁决，按 guide design 起草执行票，明确每票 3 至 5 条关键判据、两级验收方式、预计请求和 executor。
 
 - **低自动化模式（第二道人类停车点 + 混合接管）**：管理会话逐票核对初稿判据、依赖图与执行者配置（不私下退回重写），将修改建议写入讨论目录，执行 `pw.py loop stage awaiting_draft_review` 停下呈交操作者。操作者可任选：① 令管理会话后台续接决策会话完成修改并直接发布执行（调用 `loop approve` 后续接修改，再运行 `launch`）；② 修改后再次停下审阅；③ 仅发布不自动运行，或由操作者亲自在交互式窗口向决策、执行会话发令（完成后操作者通知管理会话“查收”，管理会话扫描最新本地文件并运行 `check --links` 同步接续，若为无运行记录的单票交付可执行 `loop stage reviewing --next-round` 进入下一轮）。
 - **高自动化模式（受控退回闭环 + 四条越界升级红线）**：管理会话逐票审查草案；发现验收宽泛、反例堆砌、遗漏 `depends_on` 或执行者档位失当时，调用 `pw.py guard --role decision --phase drafting --revision -- <续接修改命令>` 退回修改（上限 2 次）。发布前若触及以下四条红线任一，必须立即执行 `pw.py loop escalate --reason "<具体红线>"` 并停下提请操作者确认：
@@ -24,8 +26,8 @@
 ## 三　复合发布立项、受锁执行与异常停机
 
 1. 草案合格且在预算内时，单次调用 `pw.py launch <运行名> --series <系列> --draft <草案1> [--draft <草案2> ...] --approval "<依据>"` 原子完成预算校验、批量分配票号发布、全项目链接检查、运行记录创建与阶段切换。
-2. 通过 `pw.py guard --role execution --phase executing -- <执行派发命令>` 启动执行会话。派发说明须明确：仅在已批准方法与范围内推进，遇到操作者保留的专业判断、前置条件不成立或累计返工越界时，立即对受阻票调用 `pw.py pause`（做完其余无阻塞就绪票后直接退出进程），严禁因等待超时自行假设推进。
+2. 管理者按依赖、资源和并行数直接认领各票，按 dispatch 指导启动独立执行会话。设计交付经管理者核查后自动交接。受阻票 pause，其余已授权工作可继续。核实每票实际交付后再 resolve。结束前检查 usage 及系列验收。
 3. 执行进程退出后：
-   - **退出码 `75`（额度耗尽）**：`guard` 已自动将 `active_run` 置为 `hold` 并把循环置为 `paused`；核实票据现场后向操作者汇报额度耗尽与恢复信息，不擅自重试；恢复授权后先按 `guide recovery` 在沙箱外核查宿主机在途进程与共享锁占用，再调用 `pw.py continue` 并续接执行会话。
+   - 退出码 75 表示额度耗尽，76 表示请求上限触发。核实运行已挂起，检查同批其余进程，向操作者报告恢复条件。取得恢复授权后按 guide recovery 核查宿主机在途进程与共享锁，再调用 continue 并按票接续。
    - **存在 `paused` 票或非零异常退出**：核查暂停原因。仅属既有正式裁决即可回答的机械澄清，续接执行会话补答一次；涉及保留专业裁决、前置条件失效或系列验收失败时，调用 `pw.py hold` 与 `pw.py loop escalate` 停下唤醒操作者。
    - **本批票据全部 `resolved`**：核验交付产物与 `pw.py check --links`，调用 `pw.py end <运行名> --reason "<验收摘要>"`（自动递增轮次、清空旧轮预算与旧决策会话编号并切入下一轮 `reviewing`），随即启动下一轮全新决策分析会话直至停在下一轮成果审查停车点。需退回无管理会话的直连模式时，执行 `pw.py loop stop --reason "<原因>"`。

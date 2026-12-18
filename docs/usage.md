@@ -10,7 +10,15 @@
 
 ## 配置 `project-loop` 跨会话派发通道
 
-启用 `project-loop` 后台派发决策分析会话与执行会话时，管理会话一律通过 `pw.py guard --role <decision|execution> ... -- <派发命令>` 启动子会话，由工具在项目目录外持有内核独占文件锁、记录子会话编号，并识别退出码（`0` 正常结束、`75` 额度耗尽自动挂起活跃运行、其他非零为异常中断）。可在项目的 `workflow/PROJECT_RULES.md` 中写明本项目的派发通道与各角色模型设定：
+在项目目录运行安装入口加 `models --template`，参照[示例](../core/models.example.yaml)在个人目录 `~/.config/project-workflow/models.yaml` 设置允许的模型、强度和客户端。设置 XDG_CONFIG_HOME 时使用该目录代替 ~/.config。命令只来自个人文件。渠道须能接收 -m、-e、-p、--resume，并在标准错误中报告 SESSION=编号。选用支持及早报告编号和读取 PW_LIMIT_FILE 的客户端才可在运行期间监测并请求中止。请核实本机版本的实际能力。
+
+管理者运行 `models --quota` 了解近期可读记录，再用 `guard --role decision --phase reviewing --model planner --reasoning high --instruction 审查本轮证据` 派发决策。示例中的模型名须替换为实际名称。高自动化在 loop approve 登记票数、并行数、资源及 `--max-executor worker@medium --max-analysis planner@high`。每项可用逗号列出多个模型，省略分析上限时继承执行上限。
+
+管理者立项、逐票认领后执行 `dispatch A-I01`。并行票一次提交。按[阶段规则](../core/dispatch.md)核查后调用 advance，再派下一阶段。客户端退出码 0 仅表示正常退出，75 与 76 分别表示额度耗尽和触发请求上限。用 `usage --id A-I01 --detail` 查看用量及缺失记录。详见[工作量与消耗](../core/economy.md)。
+
+### 无个人模型配置时的兼容方式
+
+下列带外部命令的 guard 示例限于无个人模型配置的项目。执行角色还须满足运行仅含一张 single 票且没有模型预算。Prewalk 可通过文件人工交接。
 
 1. **派发给 Codex 的首选推荐通道（`dispatch-codex`）**：推荐安装开源技能 [`Napoleoncqf/claude2codex`](https://github.com/Napoleoncqf/claude2codex)（克隆后放入客户端技能目录并命名为 `dispatch-codex`）。该工具无需常驻守护进程或外部服务，自带交稿终点防挂起看门狗、服务端容量满载自动退避续跑及显式会话续接。配合 `project-loop` 时建议附加 `--no-channel` 参数关闭实时钩子注入，完全通过本地项目文件、`pw.py pause` 与进程退出状态交接，避免修改业务项目的 `.codex/hooks.json`：
 
