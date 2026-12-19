@@ -31,3 +31,11 @@
    - 退出码 75 表示额度耗尽，76 表示请求上限触发。核实运行已挂起，检查同批其余进程，向操作者报告恢复条件。取得恢复授权后按 guide recovery 核查宿主机在途进程与共享锁，再调用 continue 并按票接续。
    - **存在 `paused` 票或非零异常退出**：核查暂停原因。仅属既有正式裁决即可回答的机械澄清，续接执行会话补答一次；涉及保留专业裁决、前置条件失效或系列验收失败时，调用 `pw.py hold` 与 `pw.py loop escalate` 停下唤醒操作者。
    - **本批票据全部 `resolved`**：核验交付产物与 `pw.py check --links`，调用 `pw.py end <运行名> --reason "<验收摘要>"`（自动递增轮次、清空旧轮预算与旧决策会话编号并切入下一轮 `reviewing`），随即启动下一轮全新决策分析会话直至停在下一轮成果审查停车点。需退回无管理会话的直连模式时，执行 `pw.py loop stop --reason "<原因>"`。
+
+## 四　管理会话停车点半自动换班（1.3.1）
+
+常驻管理窗口跨轮累积上下文后也会触发压缩。不强制跨客户端热切窗口，采用自然停车点文件换班：
+
+1. 启动管理会话或每逢自然停车点（`awaiting_operator`、`awaiting_draft_review` 或一轮收尾 `end`）均查看 `pw.py loop status` 返回的 `manager_context` 与 `handoff_file`。在 `agy` 下工具自动检测当前会话 `transcript.jsonl` 的 `CHECKPOINT` 压缩次数与上下文长度；其他客户端按连续轮数及是否出现上下文摘要判断。
+2. 当 `manager_context.recommend_handoff` 为真，或管理会话自身已发生上下文压缩时，在完成当轮汇报的同时，将操作者未入库的口头偏好、已排除路径与已知坑、下轮关注点浓缩写入 `workflow/loop-handoff.md`（≤40 行，模板见 `guide templates`），并在回复末尾提示操作者可在本次回复后新开干净窗口接班（`agy` 下若操作者同意，可先预建会话并给出 `agy -r <会话编号>`；操作者也可选择在原窗口继续）。
+3. 新管理窗口按 `project-loop` 接班时，先读 `workflow/PROJECT_RULES.md` 首节「硬红线速查」与 `pw.py loop status`；若 `handoff_file.exists` 为真，先读 `workflow/loop-handoff.md` 对齐上下文，接班进入下一阶段后清理或归档该短卡，避免陈旧信息滞留。

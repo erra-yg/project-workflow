@@ -287,10 +287,15 @@ def manage_loop(board: Board, opts) -> dict:
     action = opts.action
     exists = board.loop_file.is_file()
     if action == "status":
+        handoff = inside(board.root, "workflow/loop-handoff.md")
+        extra = {
+            "manager_context": usage.manager_health(routing.profile()["thresholds"]),
+            "handoff_file": {"path": "workflow/loop-handoff.md", "exists": handoff.is_file()},
+        }
         if not exists:
-            return {"active": False, "path": str(board.loop_file)}
+            return {"active": False, "path": str(board.loop_file), **extra}
         fields, _, _ = read_loop(board)
-        return {"active": fields["phase"] != "stopped", "path": str(board.loop_file), **fields}
+        return {"active": fields["phase"] != "stopped", "path": str(board.loop_file), **fields, **extra}
     if action == "start":
         if exists:
             fields, body, raw = read_loop(board)
@@ -421,6 +426,9 @@ def board_issues(board: Board, check_links: bool) -> list[str]:
         _, loop_body, _ = read_loop(board)
         if check_links:
             issues.extend(board.links(board.loop_file, loop_body))
+    handoff = inside(board.root, "workflow/loop-handoff.md")
+    if check_links and handoff.is_file():
+        issues.extend(board.links(handoff, handoff.read_bytes()))
     if check_links:
         for filename in ("AGENTS.md", "CLAUDE.md", "PROJECT.md", "workflow/PROJECT_RULES.md"):
             path = inside(board.root, filename)

@@ -6,6 +6,19 @@
 
 Dates below refer to the source history. Tags and release notes for versions 1.0.0 through 1.2.0 were added retrospectively. GitHub publication dates can differ.
 
+## [1.3.1](https://github.com/erra-yg/project-workflow/releases/tag/v1.3.1) · 2026-12-19
+
+### 抗上下文压缩加固与 agy 遥测支持
+
+- 新增 `telemetry: agy` 遥测解析，支持读取 Antigravity CLI 的 `transcript.jsonl`（统一按 `input_tokens + cache_read_tokens` 核算总上下文与新鲜输入，拆分 `model-effort`，并跟踪 `CHECKPOINT` 压缩告警）。
+- `loop status` 新增只读字段 `manager_context` 与 `handoff_file`，支持在自然停车点配合 `workflow/loop-handoff.md` 进行管理会话半自动换班；`check --links` 同步核验换班短卡链接。
+- Prewalk 设计稿与 `handoff` 交接规范新增「已排除路径与已知坑（3–5 条）」短栏，防止干净新会话重走已证伪死路；`workflow/PROJECT_RULES.md` 规范首节加入 ≤15 行「硬红线速查」约定，降低冷启动与压缩恢复开销。
+- 完全向后兼容 1.3.0 的票据、`loop.md` 与个人配置；在 `~/.config/project-workflow/models.yaml` 中为 `agy` 客户端添加 `telemetry: agy` 即可启用遥测。
+
+Added `telemetry: agy` parsing for Antigravity CLI `transcript.jsonl` (`PLANNER_RESPONSE` token accounting and `CHECKPOINT` compaction tracking), read-only `manager_context` / `workflow/loop-handoff.md` shift-handoff checks in `loop status`, an excluded-paths/pitfalls section for Prewalk and handoff files, and a concise hard-redline header convention for `workflow/PROJECT_RULES.md`. Fully backward-compatible with 1.3.0 projects.
+
+[与 1.3.0 比较 · Compare](https://github.com/erra-yg/project-workflow/compare/v1.3.0...v1.3.1)
+
 ## [1.3.0](https://github.com/erra-yg/project-workflow/releases/tag/v1.3.0) · 2026-12-18
 
 ### 逐票派发、Prewalk 与用量管理

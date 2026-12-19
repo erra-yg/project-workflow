@@ -86,7 +86,9 @@ python3 "$PW" usage --id S-I02 --detail
 
 Replace identifiers with real ones. The summary groups recorded requests by model and stage and lists tickets with incomplete coverage. External job durations can be recorded using `advance ID measure` with the owner, evidence, and incremental `--compute-seconds` or `--wait-seconds`. These times may overlap.
 
-The built-in meter reads available Codex session records. It cannot determine exact subscription charges. Estimated `requests` guide planning. Only use `request_limit` with explicit approval and a client that reports its session early, exposes usable telemetry, and responds to `PW_LIMIT_FILE`. Sampling and client shutdown take time.
+The built-in meter supports `telemetry: codex` (`rollout-*.jsonl`) and `telemetry: agy` (`transcript.jsonl`, combining `input_tokens + cache_read_tokens` and tracking `CHECKPOINT` compactions). It cannot determine exact subscription charges. Estimated `requests` guide planning. Only use `request_limit` with explicit approval and a client that reports its session early, exposes usable telemetry, and responds to `PW_LIMIT_FILE`. Sampling and client shutdown take time.
+
+From 1.3.1, `loop status` also reports read-only `manager_context` (automatically reading `CHECKPOINT` compactions and context size under `agy`) and whether `workflow/loop-handoff.md` exists, supporting voluntary manager-session rotation at natural stop points. Prewalk designs and handoff files include a short excluded-paths/pitfalls section, and `workflow/PROJECT_RULES.md` starts with a concise hard-redline summary (≤15 lines).
 
 On Linux, after checking the identity of a running process, use `python3 "$PW" wait-job --pid PID --timeout SECONDS` in an environment where that process is visible. Exit 124 means the waiting period expired. Check the process before waiting again. Inspect the actual job result separately.
 

@@ -127,7 +127,7 @@ def prepare(board, key, policy, opts):
               "遇到保留判断、权限或验收变化时停止并报告。\n")
     if stage in ("analysis", "supplement"):
         prompt += (f"仅调查推导与轻量核验，写入 {executor['design']}。说明方法选择、"
-                   "证据位置、实施顺序、验证和异常停止条件。完成即停止，禁止正式实施。")
+                   "证据位置、已排除路径与已知坑、实施顺序、验证和异常停止条件。完成即停止，禁止正式实施。")
     elif stage == "review":
         prompt += "仅复核设计符合性和关键证据，给出可否交付及理由，禁止继续实施。"
     else:
@@ -162,7 +162,7 @@ def invoke(root, config, lock, policy, job):
         flow.update(status="running", managed=True, started=now_iso())
         update(ticket, dict(ticket.fields, flow=flow))
     start = time.time()
-    meter = usage.Meter(start, policy["thresholds"], job["executor"], job["previous"], sid)
+    meter = usage.Meter(start, policy["thresholds"], job["executor"], job["previous"], sid, job["telemetry"])
     entry = dict(stage=stage, model=job["spec"]["model"], reasoning=job["spec"]["reasoning"],
                  start=start, permit=job["permit"], resumed=bool(sid))
     stop = threading.Event()

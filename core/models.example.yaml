@@ -6,6 +6,10 @@ clients:
   local:
     command: [~/.agents/skills/dispatch-codex/scripts/codex_task.sh, --no-channel]
     telemetry: codex
+  # 若使用本机 agy 派发，可配置 telemetry: agy（解析 transcript.jsonl）
+  # agy:
+  #   command: [~/.agents/skills/dispatch-agy/scripts/agy_task.sh]
+  #   telemetry: agy
 models:
   planner: {client: local, auto: [high], explicit: [xhigh]}
   worker: {client: local, auto: [medium]}
@@ -16,4 +20,5 @@ roles:
   analysis: [planner@high]
   implementation: [worker@medium]
   review: [advisor@high]
+# 可选加 manager_context（正整数）用于自定义管理会话上下文提醒阈值；默认仅在发生压缩时提醒换班
 thresholds: {boundaries: [50, 150, 250, 400], context: 200000, consecutive: 3, compressions: 2, requests: 250, empty_waits: 3}

@@ -28,7 +28,9 @@ python3 ~/.local/share/project-workflow/pw.py loop status
 
 ## 模型与派发
 
-在项目目录运行安装入口加 `models --template`，参照[示例](../core/models.example.yaml)在个人目录 `~/.config/project-workflow/models.yaml` 设置允许的模型、强度和客户端。设置 XDG_CONFIG_HOME 时使用该目录代替 ~/.config。命令只来自个人文件。渠道须能接收 -m、-e、-p、--resume，并在标准错误中报告 SESSION=编号。选用支持及早报告编号和读取 PW_LIMIT_FILE 的客户端才可在运行期间监测并请求中止。请核实本机版本的实际能力。
+在项目目录运行安装入口加 `models --template`，参照[示例](../core/models.example.yaml)在个人目录 `~/.config/project-workflow/models.yaml` 设置允许的模型、强度和客户端。设置 XDG_CONFIG_HOME 时使用该目录代替 ~/.config。命令只来自个人文件。渠道须能接收 -m、-e、-p、--resume，并在标准错误中报告 SESSION=编号。`telemetry` 支持 `codex`（解析 `rollout-*.jsonl`）与 `agy`（解析 `transcript.jsonl`，含 `PLANNER_RESPONSE` 与 `CHECKPOINT`）。选用支持及早报告编号和读取 PW_LIMIT_FILE 的客户端才可在运行期间监测并请求中止。请核实本机版本的实际能力。
+
+1.3.1 起，`loop status` 同时返回当前管理会话的只读上下文状态 `manager_context`（`agy` 下自动读取 `transcript.jsonl` 的压缩次数与上下文长度）和 `workflow/loop-handoff.md` 状态；管理会话在自然停车点触发压缩时落盘换班短卡，由操作者按需换新窗口接班。Prewalk 设计稿与交接文件新增「已排除路径与已知坑（3–5 条）」，`workflow/PROJECT_RULES.md` 首节建议保留 ≤15 行的「硬红线速查」。
 
 管理者运行 `models --quota` 了解近期可读记录，再用 `guard --role decision --phase reviewing --model planner --reasoning high --instruction 审查本轮证据` 派发决策。示例中的模型名须替换为实际名称。高自动化在 loop approve 登记票数、并行数、资源及 `--max-executor worker@medium --max-analysis planner@high`。每项可用逗号列出多个模型，省略分析上限时继承执行上限。
 

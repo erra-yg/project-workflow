@@ -169,3 +169,34 @@ class Stages(unittest.TestCase):
         self.assertEqual(self.step("finish")["status"], "delivered")
         self.assertEqual(self.cli("usage", "--id", "A-I01")[0]["totals"]["missing"], 2)
         self.assertIsNone(self.cli("usage", "--id", "A-I01", "--summary")["requests"])
+
+    def test_agy_telemetry_and_validation(self):
+        config = Path(os.environ["XDG_CONFIG_HOME"]) / "project-workflow/models.yaml"
+        config.parent.mkdir(parents=True)
+        client = Path(__file__).with_name("local_client.py")
+        profile = yaml.safe_load((base.SRC / "core/models.example.yaml").read_text())
+        profile["clients"]["agy"] = dict(
+            command=[sys.executable, str(client), "--pw", self.prefix[2], "--telemetry", "agy"],
+            telemetry="agy",
+        )
+        profile["models"]["gemini-4-neon"] = dict(client="agy", auto=["xhigh"])
+        config.write_text(yaml.safe_dump(profile))
+        self.publish(executor=dict(mode="single", model="gemini-4-neon", reasoning="xhigh"))
+        self.claim()
+        self.send()
+        data = self.cli("usage", "--id", "A-I01", "--detail")[0]
+        self.assertEqual(data["totals"]["coverage"], "已采集")
+        self.assertEqual(data["totals"]["requests"], 3)
+        self.assertEqual(data["totals"]["input"], 630000)
+        self.assertEqual(data["totals"]["cached"], 600000)
+        self.assertEqual(data["totals"]["fresh"], 30000)
+        self.assertEqual(data["totals"]["max_context"], 210000)
+        self.assertEqual(data["totals"]["compressions"], 2)
+        self.assertIn("持续长上下文", data["alerts"])
+        self.assertIn("反复压缩上下文", data["alerts"])
+        self.assertEqual(data["records"][0]["observed"], [["gemini-4-neon", "xhigh"]])
+        # 非法 telemetry 拒绝派发
+        profile["clients"]["agy"]["telemetry"] = "invalid"
+        config.write_text(yaml.safe_dump(profile))
+        self.step("retry")
+        self.send(code=1)

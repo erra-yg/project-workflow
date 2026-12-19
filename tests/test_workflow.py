@@ -29,7 +29,9 @@ class Sandbox(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.home = Path(temp.name) / "user"
         config = patch.dict(os.environ, XDG_CONFIG_HOME=str(self.home / ".config"),
-                            CODEX_HOME=str(self.home / ".codex"))
+                            CODEX_HOME=str(self.home / ".codex"),
+                            ANTIGRAVITY_APP_DATA_DIR=str(self.home / ".agy"),
+                            ANTIGRAVITY_CONVERSATION_ID="")
         config.start()
         self.addCleanup(config.stop)
         self.root = Path(temp.name) / "文件 空格"
@@ -305,6 +307,50 @@ class Sandbox(unittest.TestCase):
         self.assertEqual(un.returncode, 0, un.stderr)
         self.assertFalse((self.home / ".gemini/config/skills/project-loop").exists())
         self.assertTrue((self.home / ".gemini/config/skills/grilling/SKILL.md").is_file())
+
+    def test_manager_health_and_loop_handoff(self):
+        # 默认无 agy 会话编号时安全降级
+        st0 = self.cli("loop", "status")
+        self.assertEqual(st0["manager_context"]["client"], "unknown")
+        self.assertFalse(st0["manager_context"]["recommend_handoff"])
+        self.assertEqual(st0["handoff_file"], {"path": "workflow/loop-handoff.md", "exists": False})
+        # 模拟 agy 管理会话 transcript.jsonl
+        sid = "mgr-conv-123"
+        tpath = self.home / ".agy/brain" / sid / ".system_generated/logs/transcript.jsonl"
+        tpath.parent.mkdir(parents=True)
+        tpath.write_text(
+            json.dumps(dict(step_index=1, type="PLANNER_RESPONSE", model="gemini-4-neon-xhigh",
+                            input_tokens=20000, cache_read_tokens=100000, output_tokens=500)) + "\n",
+            encoding="utf-8",
+        )
+        with patch.dict(os.environ, ANTIGRAVITY_CONVERSATION_ID=sid):
+            st1 = self.cli("loop", "status")
+            mc1 = st1["manager_context"]
+            self.assertEqual(mc1["client"], "agy")
+            self.assertEqual(mc1["requests"], 1)
+            self.assertEqual(mc1["compressions"], 0)
+            self.assertEqual(mc1["last_context"], 120000)
+            self.assertFalse(mc1["recommend_handoff"])
+            # 自定义 manager_context 阈值可触发提醒
+            cfg = self.home / ".config/project-workflow/models.yaml"
+            cfg.parent.mkdir(parents=True, exist_ok=True)
+            cfg.write_text(yaml.safe_dump(dict(thresholds=dict(manager_context=100000))), encoding="utf-8")
+            self.assertTrue(self.cli("loop", "status")["manager_context"]["recommend_handoff"])
+            cfg.unlink()
+            # 发生 CHECKPOINT 压缩后默认触发换班建议
+            with tpath.open("a", encoding="utf-8") as out:
+                out.write(json.dumps(dict(step_index=2, type="CHECKPOINT",
+                                          input_tokens=5000, cache_read_tokens=120000, output_tokens=800)) + "\n")
+            mc2 = self.cli("loop", "status")["manager_context"]
+            self.assertEqual(mc2["compressions"], 1)
+            self.assertTrue(mc2["recommend_handoff"])
+        # loop-handoff.md 存在探测与链接检查
+        handoff = self.root / "workflow/loop-handoff.md"
+        handoff.write_text("# 换班\n[断链](missing.md)\n", encoding="utf-8")
+        self.assertTrue(self.cli("loop", "status")["handoff_file"]["exists"])
+        self.assertIn("missing.md", self.cli("check", "--links", fail=True))
+        handoff.write_text("# 换班\n[项目目标](../PROJECT.md)\n", encoding="utf-8")
+        self.cli("check", "--links")
 
 
 if __name__ == "__main__":

@@ -9,6 +9,7 @@ import yaml
 from document import UniqueLoader
 
 LEVELS = ("minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent")
+TELEMETRY = ("codex", "agy")
 DEFAULTS = dict(context=200000, consecutive=3, compressions=2, requests=250,
                 empty_waits=3, boundaries=[50, 150, 250, 400])
 NAME = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.:/-]*")
@@ -40,6 +41,9 @@ def profile():
            and sorted(set(limits)) == limits, "工作量阈值须为四个递增正整数")
     for key in DEFAULTS.keys() - {"boundaries"}:
         ensure(type(t[key]) is int and t[key] > 0, f"{key} 必须为正整数")
+    if "manager_context" in t and t["manager_context"] is not None:
+        ensure(type(t["manager_context"]) is int and t["manager_context"] > 0,
+               "manager_context 必须为正整数")
     return data
 
 
@@ -116,4 +120,7 @@ def command(policy, spec, prompt, session=None, permit=None):
     if session:
         ensure(NAME.fullmatch(session) and "/" not in session, "会话编号无效")
         result.extend(["--resume", session])
-    return [*result, "-p", prompt], client.get("telemetry") == "codex"
+    telemetry = client.get("telemetry")
+    if telemetry is not None:
+        ensure(telemetry in TELEMETRY, "telemetry 须为 codex 或 agy")
+    return [*result, "-p", prompt], telemetry
