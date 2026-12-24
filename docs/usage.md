@@ -32,6 +32,8 @@ python3 ~/.local/share/project-workflow/pw.py loop status
 
 1.3.1 起，`loop status` 同时返回当前管理会话的只读上下文状态 `manager_context`（`agy` 下自动读取 `transcript.jsonl` 的压缩次数与上下文长度）和 `workflow/loop-handoff.md` 状态；管理会话在自然停车点触发压缩时落盘换班短卡，由操作者按需换新窗口接班。Prewalk 设计稿与交接文件新增「已排除路径与已知坑（3–5 条）」，`workflow/PROJECT_RULES.md` 首节建议保留 ≤15 行的「硬红线速查」。
 
+1.3.2 起，常规波次默认按完整阶段打包 **2–4 张关联/互补票**同波推进（单票须证反常，否则管理会话直接打回），默认保持 `low` 档人审草案（但先由管理会话打回废话与凑数项，审定清单硬限 2–4 个真权衡）；常规波次收尾由管理会话亲自穿透核查直评，跳过冗余 `reviewing` 子会话；明确红绿灯边界（波内顺滑接续、脚本笔误重试、预算微调与同类已知边界噪声归绿灯自主兜底，方向/容差/高代价实验/不可逆操作归红灯），并强化工程票仅在 `Outcome` 直收、全绿后台核查静默不报菜名（可选维护 `workflow/OPERATOR_VIEW.md` 作内部短账）。
+
 管理者运行 `models --quota` 了解近期可读记录，再用 `guard --role decision --phase reviewing --model planner --reasoning high --instruction 审查本轮证据` 派发决策。示例中的模型名须替换为实际名称。高自动化在 loop approve 登记票数、并行数、资源及 `--max-executor worker@medium --max-analysis planner@high`。每项可用逗号列出多个模型，省略分析上限时继承执行上限。
 
 管理者立项、逐票认领后执行 `dispatch A-I01`。并行票一次提交。按[阶段规则](../core/dispatch.md)核查后调用 advance，再派下一阶段。客户端退出码 0 仅表示正常退出，75 与 76 分别表示额度耗尽和触发请求上限。用 `usage --id A-I01 --detail` 查看用量及缺失记录。详见[工作量与消耗](../core/economy.md)。

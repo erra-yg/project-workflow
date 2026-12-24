@@ -6,6 +6,19 @@
 
 Dates below refer to the source history. Tags and release notes for versions 1.0.0 through 1.2.0 were added retrospectively. GitHub publication dates can differ.
 
+## [1.3.2](https://github.com/erra-yg/project-workflow/releases/tag/v1.3.2) · 2026-12-24
+
+### 多票同波规划、批判性干货沟通与红绿灯边界
+
+- **告别 1 轮 1 票**：围绕完整阶段目标默认打包 **2–4 张关联或互补票**同波推进（纵向 `depends_on` 顺滑衔接 + 横向无冲突双线并行），无充分例外理由的缩水单票由管理会话直接打回重写；默认保持 `low` 档人审草案，但由管理会话先打回废话与凑数项再呈审，审定清单硬限 **2–4 个实质权衡**。
+- **分级波次复盘与批判性沟通**：常规波次收官由管理会话亲自穿透核心数表与 `Outcome` 直接评述并开启下波 `grilling`，跳过冗余 `reviewing` 子会话（仅重型跨运行深挖或重大转折启用独立 `reviewing`）；前后台分离——链接、哈希、磁盘与治理流转等后台核查全绿时前台零字播报，新增可选内部进度短账 `workflow/OPERATOR_VIEW.md`（≤35 行）。
+- **红绿灯自主边界**：明确绿灯事务（波内前票全绿顺滑衔接下票、未污染结果的脚本编码笔误重试、已批上限内预算/经济档微调、压缩换班及与既有正式裁决完全同类的已知边界噪声放行）由管理会话自主留痕处置，红灯事务（改方向/解锁冻结范围、改验收容差/新超线/方法取舍、新增高代价实验、不可逆操作、草案审定与波次收尾）必停交操作者裁决。
+- **强力精简交付**：工程类票（合入、发布、重构、接口、常规回归）强制仅在票尾 `Outcome` 直收，研究类票独立报告压至 1–2 屏干货（全量明细留 CSV），全面去除免责套话与机械表后逐行复述。完全向后兼容 1.3.1 票据、运行记录与 CLI 工具。
+
+Introduces wave-based planning (2–4 related/complementary tickets per wave with anti-fragmentation review and 2–4 real decision trade-offs), tiered post-wave review (skipping redundant `reviewing` sub-sessions for straightforward waves), explicit red/green manager autonomy boundaries, front/back communication separation (silent all-green background checks, critical peer-review commentary, optional concise `workflow/OPERATOR_VIEW.md`), and leaner two-tier reporting (Outcome-only closeout for engineering tickets, 1–2 screen concise reports for research tickets). Fully backward-compatible with 1.3.1 projects.
+
+[与 1.3.1 比较 · Compare](https://github.com/erra-yg/project-workflow/compare/v1.3.1...v1.3.2)
+
 ## [1.3.1](https://github.com/erra-yg/project-workflow/releases/tag/v1.3.1) · 2026-12-19
 
 ### 抗上下文压缩加固与 agy 遥测支持

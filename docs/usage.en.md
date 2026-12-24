@@ -90,6 +90,8 @@ The built-in meter supports `telemetry: codex` (`rollout-*.jsonl`) and `telemetr
 
 From 1.3.1, `loop status` also reports read-only `manager_context` (automatically reading `CHECKPOINT` compactions and context size under `agy`) and whether `workflow/loop-handoff.md` exists, supporting voluntary manager-session rotation at natural stop points. Prewalk designs and handoff files include a short excluded-paths/pitfalls section, and `workflow/PROJECT_RULES.md` starts with a concise hard-redline summary (≤15 lines).
 
+From 1.3.2, rounds package **2–4 related or complementary tickets per wave** by default (single-ticket exceptions must be justified or are sent back by the manager), keep `low` automation for human draft review after manager pre-cleanup (limiting checklists to 2–4 genuine trade-offs), skip redundant `reviewing` sub-sessions when wave results are clear, separate silent all-green background checks from critical human commentary (with optional concise `workflow/OPERATOR_VIEW.md`), define explicit red/green manager autonomy boundaries, and enforce Outcome-only closeout for engineering tickets with 1–2 screen concise reports for research tickets.
+
 On Linux, after checking the identity of a running process, use `python3 "$PW" wait-job --pid PID --timeout SECONDS` in an environment where that process is visible. Exit 124 means the waiting period expired. Check the process before waiting again. Inspect the actual job result separately.
 
 ## Upgrade an existing project

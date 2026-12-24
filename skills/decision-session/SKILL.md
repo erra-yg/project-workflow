@@ -1,12 +1,12 @@
 ---
 name: decision-session
-description: 跨票审查执行成果、提出待裁决事项、讨论下一步方向、起草和发布已审定的工作。可从已有讨论接续。
+description: 按需跨票深挖、归档已批知识，并围绕完整阶段目标一次起草 2–4 张关联/互补执行票与精简真权衡审定单。
 ---
 
-# 决策讨论
+# 决策讨论（1.3.2）
 
-1.3.0 起，拟定研究方向或起草执行票前读取 `guide economy` 与 `models --quota`。先划分能独立验收的工作，逐票说明模型请求量与机器耗时、Prewalk 适用性、推荐理由和权限。按原版项目规则接续旧任务。
+先读项目入口、`workflow/PROJECT_RULES.md` 和 `PROJECT.md`，在项目根目录通过 `python3 ~/.local/share/project-workflow/pw.py` 读取 `guide decision`、`guide design`、`guide economy` 并查 `models --quota`。用 [grilling](../grilling/SKILL.md) 组织问答。
 
-从当前项目入口读取权限、`workflow/PROJECT_RULES.md` 和 `PROJECT.md`；尚未接入的项目先按 `project-setup` 摸清既有边界。使用 [grilling](../grilling/SKILL.md) 组织问答与裁决，在项目根目录运行 `python3 ~/.local/share/project-workflow/pw.py guide decision` 读取当前项目所选版本的审查与讨论规范（Windows 使用安装输出的入口绝对路径）。
-
-严格只执行操作者或 `project-loop` 管理会话指定的阶段：作为被派发的决策分析子会话运行时只写讨论文稿、已获批知识记录与票面草案，不自行调用 `reviewed` 或 `publish`；直连模式下成果审查与裁决建议交出后停下等待审阅，下一步方向明确确认后才读取 `guide design` 起草票面，草案经审定并获得明确发布指令后才 `publish`（发布不授权执行）。面向操作者的所有审查、讨论与票面文稿须使用通顺直白的自然语言，开篇先讲清做成了什么、受阻在哪里、哪里有方法隐患及需要裁决的取舍，禁止零碎电报体、反例堆砌与免责套话。未获委派权限时亲自完成力所能及的查证；重大路线变更需独立审查，条件不具备时如实说明缺口。工具不可用时直接阅读对应发行包的 `core/decision.md` 与项目原件。
+严格只执行被指定的阶段（作为 `project-loop` 子会话运行时仅写 `workflow/discussions/`、获批 `wiki/` 与原票裁决补充，不调用 `reviewed`/`publish`）：
+- **按需深挖（`reviewing`）**：常规波次由管理会话直评跳过本阶段；受托深挖时直奔底层证据，开篇分清做实的成果、真阻塞、方法隐患与 2–4 个实质待决权衡，重大转折按两步先交纯客观事实。
+- **整波起草（`drafting`）**：围绕完整阶段目标默认规划 **2–4 张关联或互补票**同波推进（用 `depends_on` 串联衔接、无冲突线横向并行），**严禁把已明朗的后续步骤切碎甩给下一轮**；单票例外须写明充分理由。设计稿只写“改什么、凭什么、怎么验、已排除的坑”，明确每票两级收口方式（工程票强制票尾 `Outcome` 直收，研究票 1–2 屏精炼报告），逐票设合理模型/强度与请求预算。审定清单**硬限 2–4 个真权衡**，禁拿既有红线与常规默认值凑题。全文直白干脆，零免责套话与电报体。
