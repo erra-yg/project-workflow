@@ -68,9 +68,9 @@ def manager_health(thresholds):
     reasons = []
     if compressions >= 1:
         reasons.append(f"管理会话已发生 {compressions} 次上下文压缩")
-    limit = thresholds.get("manager_context")
+    limit = thresholds["manager_context"] if "manager_context" in thresholds else 320000
     if isinstance(limit, int) and limit > 0 and last_context >= limit:
-        reasons.append(f"当前上下文 {last_context} 已达阈值 {limit}")
+        reasons.append(f"当前上下文 {last_context} 已达压缩前换班阈值 {limit}")
     return dict(client="agy", session=sid, available=True, requests=requests,
                 compressions=compressions, last_context=last_context,
                 max_context=max_context, recommend_handoff=bool(reasons), reasons=reasons)

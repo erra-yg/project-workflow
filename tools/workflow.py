@@ -265,12 +265,26 @@ def active_loop(board: Board) -> tuple[dict, bytes, bytes] | None:
     return None if fields["phase"] == "stopped" else (fields, body, raw)
 
 
+PARKING_PHASES = ("awaiting_operator", "awaiting_draft_review", "paused", "escalated")
+
+
+def _handoff_status(board: Board) -> dict:
+    handoff = inside(board.root, "workflow/loop-handoff.md")
+    return {
+        "manager_context": usage.manager_health(routing.profile()["thresholds"]),
+        "handoff_file": {"path": "workflow/loop-handoff.md", "exists": handoff.is_file()},
+    }
+
+
 def write_loop(board: Board, fields: dict, body: bytes, raw: bytes | None, note: str | None = None) -> dict:
     validate_loop(board, fields, board.loop_file)
     if note:
         body += f"\n- {now_iso()} [round {fields['round']}] {fields['mode']}/{fields['phase']} — {note}\n".encode()
     save(board.loop_file, encode(fields, body), raw)
-    return {"active": fields["phase"] != "stopped", "path": str(board.loop_file), **fields}
+    result = {"active": fields["phase"] != "stopped", "path": str(board.loop_file), **fields}
+    if fields["phase"] in PARKING_PHASES:
+        result.update(_handoff_status(board))
+    return result
 
 
 def require_high_budget(fields: dict) -> dict:
@@ -287,11 +301,7 @@ def manage_loop(board: Board, opts) -> dict:
     action = opts.action
     exists = board.loop_file.is_file()
     if action == "status":
-        handoff = inside(board.root, "workflow/loop-handoff.md")
-        extra = {
-            "manager_context": usage.manager_health(routing.profile()["thresholds"]),
-            "handoff_file": {"path": "workflow/loop-handoff.md", "exists": handoff.is_file()},
-        }
+        extra = _handoff_status(board)
         if not exists:
             return {"active": False, "path": str(board.loop_file), **extra}
         fields, _, _ = read_loop(board)
@@ -595,7 +605,10 @@ def manage_run(board: Board, opts) -> dict:
                 lfields["budget"] = {}
                 lfields["sessions"] = {}
                 write_loop(board, lfields, lbody, lraw, f"结束运行 {opts.name}，进入下一轮审查")
-    return {"path": str(path), "scope_count": len(fields["scope"]), "status": fields["status"]}
+    result = {"path": str(path), "scope_count": len(fields["scope"]), "status": fields["status"]}
+    if opts.command in ("hold", "end"):
+        result.update(_handoff_status(board))
+    return result
 
 
 def run_guarded(root: Path, config: dict, pw_lock: Path, glock: Path, opts, cmd: list[str]) -> int:

@@ -344,6 +344,28 @@ class Sandbox(unittest.TestCase):
             mc2 = self.cli("loop", "status")["manager_context"]
             self.assertEqual(mc2["compressions"], 1)
             self.assertTrue(mc2["recommend_handoff"])
+        # 压缩前默认 320000 阈值与全部停车命令自动附带 manager_context（及 null 显式关闭）
+        sid2 = "mgr-conv-precompact"
+        tpath2 = self.home / ".agy/brain" / sid2 / ".system_generated/logs/transcript.jsonl"
+        tpath2.parent.mkdir(parents=True)
+        tpath2.write_text(
+            json.dumps(dict(step_index=1, type="PLANNER_RESPONSE", model="gemini-4-neon-xhigh",
+                            input_tokens=30000, cache_read_tokens=300000, output_tokens=500)) + "\n",
+            encoding="utf-8",
+        )
+        with patch.dict(os.environ, ANTIGRAVITY_CONVERSATION_ID=sid2):
+            st_op = self.cli("loop", "start", "--mode", "low", "--phase", "awaiting_operator")
+            self.assertTrue(st_op["manager_context"]["recommend_handoff"])
+            self.assertEqual(st_op["manager_context"]["compressions"], 0)
+            st_dr = self.cli("loop", "stage", "awaiting_draft_review")
+            self.assertTrue(st_dr["manager_context"]["recommend_handoff"])
+            st_es = self.cli("loop", "escalate", "--reason", "测试红灯")
+            self.assertTrue(st_es["manager_context"]["recommend_handoff"])
+            st_ap = self.cli("loop", "approve", "--authority", "通过", "--next", "drafting")
+            self.assertNotIn("manager_context", st_ap)
+            cfg.write_text(yaml.safe_dump(dict(thresholds=dict(manager_context=None))), encoding="utf-8")
+            self.assertFalse(self.cli("loop", "status")["manager_context"]["recommend_handoff"])
+            cfg.unlink()
         # loop-handoff.md 存在探测与链接检查
         handoff = self.root / "workflow/loop-handoff.md"
         handoff.write_text("# 换班\n[断链](missing.md)\n", encoding="utf-8")
